@@ -1,11 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  CloudDownload,
   Copy,
+  FileDown,
+  FileUp,
   Filter,
   Flame,
   Globe2,
   Info,
+  Loader2,
   Pencil,
   Play,
   Plus,
@@ -36,6 +40,10 @@ interface ProfilesViewProps {
   onSaveCustomProfile: (profile: CustomProfile) => Promise<void>;
   onDeleteCustomProfile: (profileId: string) => Promise<void>;
   onApplyAndConnect: (profileId: string) => void;
+  onFetchRemoteBlacklist: (
+    url: string,
+    mode: "merge" | "replace"
+  ) => Promise<number>;
 }
 
 type ProfilesSubTab = "builtin" | "custom" | "blacklist" | "dns";
@@ -105,6 +113,24 @@ function cleanDomainInput(raw: string): string | null {
   return s;
 }
 
+function parseBlacklistFileText(content: string): string[] {
+  const found: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const stripped = line
+      .split("#")[0]
+      .replace(/(^|[^:])\/\/.*$/, "$1")
+      .trim();
+    if (!stripped || stripped.startsWith("!")) continue;
+    for (const token of stripped.split(/[\s,;]+/)) {
+      const t = token.trim();
+      if (!t || t === "0.0.0.0" || t === "127.0.0.1" || t === "::1") continue;
+      const cleaned = cleanDomainInput(t);
+      if (cleaned) found.push(cleaned);
+    }
+  }
+  return Array.from(new Set(found)).sort();
+}
+
 export function ProfilesView({
   profiles,
   dnsPresets,
@@ -116,6 +142,7 @@ export function ProfilesView({
   onSaveCustomProfile,
   onDeleteCustomProfile,
   onApplyAndConnect,
+  onFetchRemoteBlacklist,
 }: ProfilesViewProps) {
   const { lang, tr } = useI18n();
   const [subTab, setSubTab] = useState<ProfilesSubTab>("builtin");
@@ -131,9 +158,22 @@ export function ProfilesView({
   const [cpDnsRedir, setCpDnsRedir] = useState(true);
   const [savingCp, setSavingCp] = useState(false);
 
-  // Blacklist Domain Input
+  // Blacklist Domain Input & Import/Sync
   const [domainInput, setDomainInput] = useState("");
   const [domainError, setDomainError] = useState<string | null>(null);
+  const [blacklistImportMode, setBlacklistImportMode] = useState<
+    "merge" | "replace"
+  >("merge");
+  const [remoteUrlDraft, setRemoteUrlDraft] = useState(
+    settings.blacklistRemoteUrl || ""
+  );
+  const [remoteSyncBusy, setRemoteSyncBusy] = useState(false);
+  const [blacklistNotice, setBlacklistNotice] = useState<string | null>(null);
+  const blacklistFileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setRemoteUrlDraft(settings.blacklistRemoteUrl || "");
+  }, [settings.blacklistRemoteUrl]);
 
   const localizedProfiles = useMemo(
     () => profiles.map((p) => localizeProfile(p, lang)),
@@ -264,6 +304,85 @@ export function ProfilesView({
       blacklistDomains: merged,
     });
     setDomainInput("");
+  };
+
+  const handleExportBlacklistTxt = () => {
+    const content = [
+      "# peepDPI Blacklist Export",
+      ...settings.blacklistDomains,
+      "",
+    ].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "peepdpi-blacklist.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setBlacklistNotice(
+      tr(
+        `${settings.blacklistDomains.length} alan adı peepdpi-blacklist.txt olarak indirildi.`,
+        `Exported ${settings.blacklistDomains.length} domains to peepdpi-blacklist.txt.`
+      )
+    );
+  };
+
+  const handleImportBlacklistTxt = async (file: File) => {
+    setDomainError(null);
+    setBlacklistNotice(null);
+    try {
+      const text = await file.text();
+      const parsed = parseBlacklistFileText(text);
+      if (parsed.length === 0) {
+        setDomainError(
+          tr(
+            "Seçilen dosyada geçerli alan adı bulunamadı.",
+            "No valid domain names found in the selected file."
+          )
+        );
+        return;
+      }
+      const nextDomains =
+        blacklistImportMode === "replace"
+          ? parsed
+          : Array.from(new Set([...settings.blacklistDomains, ...parsed])).sort();
+      onUpdateSettings({
+        ...settings,
+        blacklistEnabled: true,
+        blacklistDomains: nextDomains,
+      });
+      setBlacklistNotice(
+        tr(
+          `${parsed.length} alan adı dosyadan okundu (Toplam: ${nextDomains.length}).`,
+          `Imported ${parsed.length} domains from file (Total: ${nextDomains.length}).`
+        )
+      );
+    } catch (e) {
+      setDomainError(String(e));
+    }
+  };
+
+  const handleSyncRemoteBlacklist = async () => {
+    const url = remoteUrlDraft.trim();
+    if (!url) return;
+    setDomainError(null);
+    setBlacklistNotice(null);
+    setRemoteSyncBusy(true);
+    try {
+      const count = await onFetchRemoteBlacklist(url, blacklistImportMode);
+      setBlacklistNotice(
+        tr(
+          `Uzak listeden ${count} geçerli alan adı başarıyla eşitlendi.`,
+          `Synced ${count} valid domains from remote list.`
+        )
+      );
+    } catch (e) {
+      setDomainError(String(e));
+    } finally {
+      setRemoteSyncBusy(false);
+    }
   };
 
   const handleTogglePack = (packDomains: string[]) => {
@@ -861,6 +980,114 @@ export function ProfilesView({
               )}
             </p>
           )}
+
+          {/* .txt Import / Export & Remote HTTPS Sync */}
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-zinc-950 dark:text-white">
+                  {tr(
+                    ".txt İçe / Dışa Aktar & Uzak Liste Eşitleme",
+                    ".txt Import / Export & Remote List Sync"
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {tr(
+                    "Yorum satırları (#, //) ve hosts IP ön ekleri otomatik temizlenir.",
+                    "Comments (#, //) and hosts-file IP prefixes are stripped automatically."
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setBlacklistImportMode("merge")}
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      blacklistImportMode === "merge"
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                        : "text-zinc-600 dark:text-zinc-400"
+                    }`}
+                  >
+                    {tr("Birleştir", "Merge")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBlacklistImportMode("replace")}
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      blacklistImportMode === "replace"
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                        : "text-zinc-600 dark:text-zinc-400"
+                    }`}
+                  >
+                    {tr("Değiştir", "Replace")}
+                  </button>
+                </div>
+
+                <input
+                  ref={blacklistFileRef}
+                  type="file"
+                  accept=".txt,.list,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) handleImportBlacklistTxt(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => blacklistFileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  {tr(".txt İçe Aktar", "Import .txt")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportBlacklistTxt}
+                  disabled={settings.blacklistDomains.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  {tr(".txt Dışa Aktar", "Export .txt")}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={remoteUrlDraft}
+                onChange={(e) => {
+                  setRemoteUrlDraft(e.target.value);
+                  if (domainError) setDomainError(null);
+                }}
+                placeholder="https://raw.githubusercontent.com/.../blacklist.txt"
+                className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+              />
+              <button
+                type="button"
+                onClick={handleSyncRemoteBlacklist}
+                disabled={remoteSyncBusy || !remoteUrlDraft.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {remoteSyncBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CloudDownload className="w-3.5 h-3.5" />
+                )}
+                {tr("URL'den Eşitle", "Sync from URL")}
+              </button>
+            </div>
+
+            {blacklistNotice && (
+              <div className="text-[11px] text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
+                {blacklistNotice}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

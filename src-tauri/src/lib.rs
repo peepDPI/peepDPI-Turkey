@@ -1,3 +1,4 @@
+mod automation;
 mod bug_report;
 mod hotkey;
 mod models;
@@ -10,11 +11,12 @@ mod updater;
 
 use chrono::Utc;
 use models::{
-    AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission, BugReportSuggestion,
-    ConnectionProbeResult, CustomProfile, DefenderExclusionStatus, DiagnosticsReport,
-    DnsBenchmarkEntry, DnsPreset, DohStatus, EmergencyRecoveryReport, GithubRelease,
-    IspDetectionResult, LogEntry, NetworkAdapterInfo, Profile, ProfileTestResult,
-    RecoveryStepResult, SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
+    ActiveNetworkInfo, AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission,
+    BugReportSuggestion, ConnectionProbeResult, CustomProfile, DefenderExclusionStatus,
+    DiagnosticsReport, DiscordRepairReport, DnsBenchmarkEntry, DnsPreset, DohStatus,
+    EmergencyRecoveryReport, GithubRelease, IspDetectionResult, LogEntry, NetworkAdapterInfo,
+    NetworkProfileRule, Profile, ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult,
+    SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
@@ -23,13 +25,14 @@ use profiles::{
 };
 use state::AppState;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewWindow,
-    WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, State,
+    WebviewWindow, WindowEvent,
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tray_icons::TrayVisualState;
@@ -246,6 +249,15 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     apply_tray_visual_icon(app, visual, false);
 
     let hk = hotkey::current_status();
+    let (current_network_name, paused_by_process, triggered_by_process) = {
+        let auto = state.automation.lock().unwrap();
+        (
+            auto.current_network_name.clone(),
+            auto.paused_by_process.clone(),
+            auto.triggered_by_process.clone(),
+        )
+    };
+    let mini_mode = state.mini_mode.load(Ordering::SeqCst);
 
     AppStatus {
         is_admin: state.is_admin,
@@ -270,6 +282,10 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         } else {
             "turkey".into()
         },
+        current_network_name,
+        paused_by_process,
+        triggered_by_process,
+        mini_mode,
     }
 }
 
@@ -487,12 +503,94 @@ async fn update_settings(
         settings.hotkey_shortcut = canonical;
     }
 
+    // Normalize v1.0.8 automation fields
+    let mut clean_triggers: Vec<String> = settings
+        .trigger_processes
+        .iter()
+        .filter_map(|p| automation::sanitize_process_name(p))
+        .collect();
+    clean_triggers.sort();
+    clean_triggers.dedup();
+    settings.trigger_processes = clean_triggers;
+
+    let mut clean_pauses: Vec<String> = settings
+        .pause_processes
+        .iter()
+        .filter_map(|p| automation::sanitize_process_name(p))
+        .collect();
+    clean_pauses.sort();
+    clean_pauses.dedup();
+    settings.pause_processes = clean_pauses;
+
+    if !matches!(settings.pause_action.as_str(), "stop" | "blacklist") {
+        settings.pause_action = "stop".into();
+    }
+    settings.failover_interval_minutes = settings.failover_interval_minutes.clamp(1, 120);
+
+    let mut clean_failover: Vec<String> = Vec::new();
+    for pid in &settings.failover_profile_ids {
+        if find_profile_in(pid, &settings.custom_profiles).is_some()
+            && !clean_failover.contains(pid)
+        {
+            clean_failover.push(pid.clone());
+        }
+    }
+    settings.failover_profile_ids = clean_failover;
+
+    let mut clean_rules: Vec<NetworkProfileRule> = Vec::new();
+    for (idx, mut rule) in settings.network_rules.into_iter().enumerate() {
+        rule.network_name = rule.network_name.trim().to_string();
+        if rule.network_name.is_empty() {
+            continue;
+        }
+        if rule.id.trim().is_empty() {
+            rule.id = format!("net_rule_{}", idx + 1);
+        }
+        if !matches!(rule.action.as_str(), "profile" | "stop") {
+            rule.action = "profile".into();
+        }
+        if rule.action == "stop" {
+            rule.profile_id = None;
+        } else {
+            let valid = rule
+                .profile_id
+                .as_deref()
+                .and_then(|pid| find_profile_in(pid, &settings.custom_profiles))
+                .is_some();
+            if !valid {
+                rule.profile_id = Some(default_profile_id().into());
+            }
+        }
+        clean_rules.push(rule);
+    }
+    settings.network_rules = clean_rules;
+
     let prev = state.settings.lock().unwrap().clone();
     let hotkey_changed = prev.hotkey_enabled != settings.hotkey_enabled
         || prev.hotkey_shortcut != settings.hotkey_shortcut;
+    let network_rules_changed = prev.network_rules_enabled != settings.network_rules_enabled
+        || prev.network_rules != settings.network_rules;
 
     save_settings(&settings)?;
     *state.settings.lock().unwrap() = settings.clone();
+
+    if network_rules_changed {
+        state.automation.lock().unwrap().last_applied_network = None;
+    }
+    if !settings.process_watcher_enabled {
+        let mut auto = state.automation.lock().unwrap();
+        auto.paused_by_process = None;
+        auto.pause_saved_profile = None;
+        auto.pause_saved_blacklist = None;
+        auto.triggered_by_process = None;
+    }
+    if prev.mini_mode_always_on_top != settings.mini_mode_always_on_top
+        && state.mini_mode.load(Ordering::SeqCst)
+    {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_always_on_top(settings.mini_mode_always_on_top);
+        }
+    }
 
     if hotkey_changed {
         let hk_status =
@@ -625,6 +723,83 @@ fn parse_and_sanitize_settings_backup(
         imported.hotkey_shortcut = canonical;
     } else {
         imported.hotkey_shortcut = "Ctrl+Alt+P".into();
+    }
+
+    // Sanitize v1.0.8 automation fields
+    let mut clean_triggers: Vec<String> = imported
+        .trigger_processes
+        .iter()
+        .filter_map(|p| automation::sanitize_process_name(p))
+        .collect();
+    clean_triggers.sort();
+    clean_triggers.dedup();
+    imported.trigger_processes = clean_triggers;
+
+    let mut clean_pauses: Vec<String> = imported
+        .pause_processes
+        .iter()
+        .filter_map(|p| automation::sanitize_process_name(p))
+        .collect();
+    clean_pauses.sort();
+    clean_pauses.dedup();
+    imported.pause_processes = clean_pauses;
+
+    if !matches!(imported.pause_action.as_str(), "stop" | "blacklist") {
+        imported.pause_action = "stop".into();
+    }
+
+    imported.failover_interval_minutes = if imported.failover_interval_minutes == 0 {
+        5
+    } else {
+        imported.failover_interval_minutes.clamp(1, 120)
+    };
+
+    let mut clean_failover: Vec<String> = Vec::new();
+    for pid in &imported.failover_profile_ids {
+        if find_profile_in(pid, &imported.custom_profiles).is_some()
+            && !clean_failover.contains(pid)
+        {
+            clean_failover.push(pid.clone());
+        }
+    }
+    imported.failover_profile_ids = clean_failover;
+
+    let mut clean_rules: Vec<NetworkProfileRule> = Vec::new();
+    for (idx, mut rule) in imported.network_rules.into_iter().enumerate() {
+        rule.network_name = rule.network_name.trim().to_string();
+        if rule.network_name.is_empty() {
+            continue;
+        }
+        if rule.id.trim().is_empty() {
+            rule.id = format!("net_rule_{}", idx + 1);
+        }
+        if !matches!(rule.action.as_str(), "profile" | "stop") {
+            rule.action = "profile".into();
+        }
+        if rule.action == "stop" {
+            rule.profile_id = None;
+        } else {
+            let valid = rule
+                .profile_id
+                .as_deref()
+                .and_then(|pid| find_profile_in(pid, &imported.custom_profiles))
+                .is_some();
+            if !valid {
+                rule.profile_id = Some(default_profile_id().into());
+            }
+        }
+        clean_rules.push(rule);
+    }
+    imported.network_rules = clean_rules;
+
+    if !imported.blacklist_remote_url.trim().is_empty() {
+        if let Ok(valid_url) =
+            automation::validate_remote_blacklist_url(&imported.blacklist_remote_url)
+        {
+            imported.blacklist_remote_url = valid_url;
+        } else {
+            imported.blacklist_remote_url.clear();
+        }
     }
 
     imported.onboarding_completed = true;
@@ -1832,6 +2007,711 @@ async fn open_bug_report_issue(
     Ok(built)
 }
 
+struct TestingGuard(Arc<AtomicBool>);
+
+impl Drop for TestingGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+#[tauri::command]
+async fn get_active_network(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ActiveNetworkInfo, String> {
+    let info = tokio::task::spawn_blocking(automation::detect_active_network)
+        .await
+        .map_err(|e| format!("Ağ bilgisi okunamadı: {e}"))?;
+    let changed = {
+        let mut auto = state.automation.lock().unwrap();
+        let prev = auto.current_network_name.clone();
+        auto.current_network_name = info.network_name.clone();
+        prev != info.network_name
+    };
+    if changed {
+        let status = build_status(&app, &state).await;
+        let _ = app.emit("status-changed", &status);
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+async fn fetch_remote_blacklist(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<RemoteBlacklistResult, String> {
+    state.push_log(
+        &app,
+        "info",
+        "Domain Listesi",
+        format!("Uzak domain listesi indiriliyor: {}", url.trim()),
+    );
+    let result = automation::fetch_remote_blacklist(&url).await?;
+    state.push_log(
+        &app,
+        "success",
+        "Domain Listesi",
+        format!(
+            "Uzak listeden {} geçerli alan adı alındı.",
+            result.fetched_count
+        ),
+    );
+    Ok(result)
+}
+
+async fn apply_network_rule_for_name(
+    app: &AppHandle,
+    st: &AppState,
+    net_name: &str,
+) -> bool {
+    if !st.is_admin || st.testing.load(Ordering::SeqCst) {
+        return false;
+    }
+    let settings = st.settings.lock().unwrap().clone();
+    if !settings.network_rules_enabled
+        || settings.run_mode == "service"
+        || settings.network_rules.is_empty()
+    {
+        return false;
+    }
+
+    {
+        let auto = st.automation.lock().unwrap();
+        if auto.last_applied_network.as_deref() == Some(net_name) {
+            return false;
+        }
+    }
+
+    let Some(rule) = automation::match_network_rule(net_name, &settings.network_rules).cloned()
+    else {
+        return false;
+    };
+
+    st.automation.lock().unwrap().last_applied_network = Some(net_name.to_string());
+
+    if rule.action == "stop" {
+        let is_running = st.process.lock().await.child.is_some();
+        if is_running {
+            let _ = stop_instant_internal(app, st, true).await;
+            let status = build_status(app, st).await;
+            let _ = app.emit("status-changed", &status);
+            st.push_log(
+                app,
+                "info",
+                "Ağ Kuralı",
+                format!(
+                    "'{net_name}' ağı algılandı ('{}' kuralı) — peepDPI otomatik durduruldu.",
+                    rule.network_name
+                ),
+            );
+            notify_if_allowed(
+                st,
+                "disconnect",
+                "peepDPI — Ağ Kuralı Uygulandı",
+                format!("'{net_name}' ağına geçildi; koruma otomatik durduruldu."),
+            );
+        }
+        return true;
+    }
+
+    let target_pid = rule
+        .profile_id
+        .clone()
+        .unwrap_or_else(|| default_profile_id().into());
+    let Some(profile) = find_profile_in(&target_pid, &settings.custom_profiles) else {
+        return false;
+    };
+
+    let (is_running, cur_pid) = {
+        let g = st.process.lock().await;
+        (g.child.is_some(), g.active_profile_id.clone())
+    };
+
+    let updated_settings = {
+        let mut s = st.settings.lock().unwrap();
+        s.selected_profile_id = target_pid.clone();
+        let _ = save_settings(&s);
+        s.clone()
+    };
+    let _ = app.emit("settings-changed", &updated_settings);
+
+    if is_running && cur_pid.as_deref() == Some(target_pid.as_str()) {
+        return true;
+    }
+
+    st.push_log(
+        app,
+        "info",
+        "Ağ Kuralı",
+        format!(
+            "'{net_name}' ağı algılandı ('{}' kuralı) — '{}' profiline geçiliyor...",
+            rule.network_name, profile.short_label
+        ),
+    );
+    if start_instant_internal(app, st, &target_pid, false)
+        .await
+        .is_ok()
+    {
+        notify_if_allowed(
+            st,
+            "watchdog",
+            "peepDPI — Ağ Kuralı Uygulandı",
+            format!("'{net_name}' ağı için '{}' profili aktif edildi.", profile.short_label),
+        );
+    }
+    true
+}
+
+async fn execute_failover_internal(
+    app: &AppHandle,
+    st: &AppState,
+    reason: &str,
+) -> Result<String, String> {
+    if !st.is_admin {
+        return Err("Akıllı yedek profil (Failover) için Yönetici yetkisi gereklidir.".into());
+    }
+    if st
+        .testing
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Başka bir profil testi veya onarım işlemi şu an devam ediyor.".into());
+    }
+    let _guard = TestingGuard(st.testing.clone());
+
+    let bin_dir = system::resolve_binary_dir(app, st.arch)
+        .ok_or_else(|| "goodbyedpi.exe veya WinDivert dosyaları bulunamadı.".to_string())?;
+    let exe_path = bin_dir.join("goodbyedpi.exe");
+
+    let settings = st.settings.lock().unwrap().clone();
+    let all_profiles = get_all_profiles(&settings.custom_profiles);
+    let (was_running, current_pid) = {
+        let g = st.process.lock().await;
+        (g.child.is_some(), g.active_profile_id.clone())
+    };
+
+    let mut candidates: Vec<Profile> = settings
+        .failover_profile_ids
+        .iter()
+        .filter(|pid| current_pid.as_deref() != Some(pid.as_str()))
+        .filter_map(|pid| all_profiles.iter().find(|p| &p.id == pid).cloned())
+        .collect();
+
+    if candidates.is_empty() {
+        candidates = all_profiles
+            .iter()
+            .filter(|p| current_pid.as_deref() != Some(p.id.as_str()))
+            .cloned()
+            .collect();
+    }
+
+    if candidates.is_empty() {
+        return Err("Denenebilecek alternatif yedek profil bulunamadı.".into());
+    }
+
+    apply_tray_visual_icon(app, TrayVisualState::Testing, false);
+
+    let test_url = if settings.test_url.trim().is_empty() {
+        "https://discord.com".to_string()
+    } else {
+        settings.test_url.trim().to_string()
+    };
+
+    st.push_log(
+        app,
+        "warn",
+        "Failover",
+        format!(
+            "Akıllı yedek profil geçişi başladı ({reason}) — {} aday profil test edilecek ({test_url}).",
+            candidates.len()
+        ),
+    );
+
+    let _ = stop_instant_internal(app, st, false).await;
+    tokio::time::sleep(Duration::from_millis(350)).await;
+
+    let bl_path = sync_blacklist_file(
+        settings.blacklist_enabled,
+        &settings.blacklist_domains,
+        false,
+    )?;
+
+    let mut winner: Option<(Profile, Option<u64>)> = None;
+
+    for candidate in &candidates {
+        let args = build_profile_args(
+            candidate,
+            &settings.dns_preset_id,
+            &settings.custom_dns,
+            settings.force_dns_redir,
+            bl_path.as_deref(),
+        );
+
+        let mut cmd = system::hidden_tokio_command(&exe_path.to_string_lossy());
+        cmd.current_dir(&bin_dir)
+            .args(&args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        if let Ok(mut child) = cmd.spawn() {
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+            let alive = !matches!(child.try_wait(), Ok(Some(_)));
+            let probe = if alive {
+                Some(system::probe_url(&test_url, 4800).await)
+            } else {
+                None
+            };
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            tokio::time::sleep(Duration::from_millis(350)).await;
+
+            if let Some(p) = probe {
+                if p.ok {
+                    winner = Some((candidate.clone(), p.latency_ms));
+                    break;
+                } else {
+                    st.push_log(
+                        app,
+                        "warn",
+                        "Failover",
+                        format!("[{}] test başarısız: {}", candidate.short_label, p.detail),
+                    );
+                }
+            }
+        }
+    }
+
+    drop(_guard);
+
+    if let Some((profile, latency)) = winner {
+        let updated = {
+            let mut s = st.settings.lock().unwrap();
+            s.selected_profile_id = profile.id.clone();
+            let _ = save_settings(&s);
+            s.clone()
+        };
+        let _ = app.emit("settings-changed", &updated);
+        start_instant_internal(app, st, &profile.id, false).await?;
+
+        let lat_txt = latency
+            .map(|ms| format!(" ({ms} ms)"))
+            .unwrap_or_default();
+        let msg = format!(
+            "Yedek profile geçildi: {}{lat_txt}",
+            profile.name
+        );
+        st.push_log(app, "success", "Failover", &msg);
+        notify_if_allowed(
+            st,
+            "watchdog",
+            "peepDPI — Yedek Profile Geçildi",
+            format!("'{}' profiline otomatik geçiş yapıldı{lat_txt}.", profile.short_label),
+        );
+        Ok(msg)
+    } else {
+        if was_running {
+            if let Some(orig) = current_pid {
+                let _ = start_instant_internal(app, st, &orig, true).await;
+            }
+        }
+        let status = build_status(app, st).await;
+        rebuild_tray_menu(app, status.instant_running || status.service.running, None);
+        let _ = app.emit("status-changed", &status);
+        let err = "Hiçbir yedek profil test adresine erişemedi; önceki durum korundu.".to_string();
+        st.push_log(app, "error", "Failover", &err);
+        Err(err)
+    }
+}
+
+#[tauri::command]
+async fn run_manual_failover(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    execute_failover_internal(&app, &state, "Manuel tetikleme").await
+}
+
+#[tauri::command]
+async fn run_discord_repair(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    auto_fix: bool,
+) -> Result<DiscordRepairReport, String> {
+    state.push_log(
+        &app,
+        "info",
+        "Discord Onarım",
+        if auto_fix {
+            "Discord Update Failed tek tık teşhis ve onarım başlatıldı..."
+        } else {
+            "4 kritik Discord uç noktası test ediliyor..."
+        },
+    );
+
+    let initial_endpoints = automation::probe_discord_endpoints().await;
+    let initial_updater_ok = initial_endpoints
+        .iter()
+        .find(|e| e.url.contains("updates.discord.com"))
+        .map(|e| e.ok)
+        .unwrap_or(false);
+    let initial_web_ok = initial_endpoints
+        .iter()
+        .find(|e| e.url == "https://discord.com")
+        .map(|e| e.ok)
+        .unwrap_or(false);
+    let initial_all_ok = initial_endpoints.iter().all(|e| e.ok);
+
+    if !auto_fix {
+        let (issue, rec_tr, rec_en) = if initial_all_ok {
+            (
+                "healthy".to_string(),
+                "Tüm Discord uç noktalarına (Web, Updater, Gateway, CDN) erişim başarılı. Sorun devam ediyorsa Discord masaüstü uygulamasını tamamen kapatıp (sistem tepsisi dahil) yeniden açın.".to_string(),
+                "All 4 Discord endpoints (Web, Updater, Gateway, CDN) are reachable. If Discord still loops on update, fully quit Discord from the system tray and relaunch it.".to_string(),
+            )
+        } else if !initial_updater_ok && initial_web_ok {
+            (
+                "updater_blocked".to_string(),
+                "discord.com erişilebilir ancak updates.discord.com engelleniyor — bu, klasik 'Update failed - retrying' döngüsünün ana sebebidir. 'Tek Tıkla Teşhis & Onar' ile DNS önbelleğini temizleyip uyumlu profili otomatik bulun.".to_string(),
+                "discord.com is reachable but updates.discord.com is blocked — the classic root cause of the 'Update failed - retrying' loop. Click '1-Click Diagnose & Repair' to flush DNS and automatically find a working profile.".to_string(),
+            )
+        } else if !initial_web_ok && !initial_updater_ok {
+            (
+                "full_block".to_string(),
+                "Discord ana alan adlarına erişilemiyor (DPI veya DNS engeli). 'Tek Tıkla Teşhis & Onar' düğmesiyle çalışan profili otomatik bulup uygulayabilirsiniz.".to_string(),
+                "Core Discord domains are unreachable (DPI or DNS block). Run '1-Click Diagnose & Repair' to automatically test and activate a working profile.".to_string(),
+            )
+        } else {
+            (
+                "partial_block".to_string(),
+                "Bazı Discord medya/gateway uç noktalarında sorun tespit edildi. 'Tek Tıkla Teşhis & Onar' ile DNS önbelleğini temizleyip alternatif profil deneyebilirsiniz.".to_string(),
+                "Some Discord media or gateway endpoints failed. Run '1-Click Diagnose & Repair' to flush DNS and try a more compatible profile.".to_string(),
+            )
+        };
+
+        return Ok(DiscordRepairReport {
+            diagnosed_issue: issue,
+            repaired: initial_all_ok,
+            applied_profile_id: None,
+            applied_profile_name: None,
+            actions_taken: Vec::new(),
+            endpoints: initial_endpoints,
+            recommendation_tr: rec_tr,
+            recommendation_en: rec_en,
+        });
+    }
+
+    if !state.is_admin {
+        return Err("Tek tık Discord onarımı için Yönetici yetkisi gereklidir.".into());
+    }
+    if state
+        .testing
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Başka bir profil testi veya onarım işlemi şu an devam ediyor.".into());
+    }
+    let _guard = TestingGuard(state.testing.clone());
+    apply_tray_visual_icon(&app, TrayVisualState::Testing, false);
+
+    let mut actions_taken: Vec<String> = Vec::new();
+    let (was_running, original_profile_id) = {
+        let g = state.process.lock().await;
+        (g.child.is_some(), g.active_profile_id.clone())
+    };
+
+    // 1. Flush Windows DNS cache
+    if let Ok(Ok(_)) = tokio::task::spawn_blocking(system::flush_dns_cache).await {
+        actions_taken.push("Windows DNS önbelleği temizlendi (ipconfig /flushdns).".into());
+    }
+
+    // 2. Clean duplicate WinDivert / GoodbyeDPI instances or conflicting service
+    let app_clone = app.clone();
+    let admin = state.is_admin;
+    let arch = state.arch;
+    let diag = tokio::task::spawn_blocking(move || system::run_diagnostics(&app_clone, admin, arch))
+        .await
+        .ok();
+    let svc = tokio::task::spawn_blocking(system::query_service_status)
+        .await
+        .unwrap_or_default();
+
+    if svc.running {
+        let _ = tokio::task::spawn_blocking(system::stop_existing_service).await;
+        actions_taken.push("Çakışan arka plan GoodbyeDPI Windows servisi durduruldu.".into());
+    }
+    let mut cleaned_duplicates = false;
+    if diag
+        .as_ref()
+        .map(|d| d.windivert_processes.len() > 1)
+        .unwrap_or(false)
+    {
+        let _ = stop_instant_internal(&app, &state, false).await;
+        let _ = tokio::task::spawn_blocking(|| {
+            let _ = system::hidden_command("taskkill.exe")
+                .args(["/F", "/IM", "goodbyedpi.exe"])
+                .output();
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        actions_taken.push("Birden fazla çalışan/takılı kalmış goodbyedpi.exe süreçleri temizlendi.".into());
+        cleaned_duplicates = true;
+    }
+
+    if cleaned_duplicates && was_running {
+        if let Some(ref orig) = original_profile_id {
+            let _ = start_instant_internal(&app, &state, orig, true).await;
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
+    }
+
+    // 3. Re-check after DNS flush & cleanup
+    let mut current_endpoints = if initial_all_ok && !cleaned_duplicates {
+        initial_endpoints
+    } else {
+        automation::probe_discord_endpoints().await
+    };
+
+    let mut updater_ok = current_endpoints
+        .iter()
+        .find(|e| e.url.contains("updates.discord.com"))
+        .map(|e| e.ok)
+        .unwrap_or(false);
+    let mut web_ok = current_endpoints
+        .iter()
+        .find(|e| e.url == "https://discord.com")
+        .map(|e| e.ok)
+        .unwrap_or(false);
+
+    let mut applied_profile_id: Option<String> = None;
+    let mut applied_profile_name: Option<String> = None;
+    let mut repaired = updater_ok && web_ok;
+
+    // 4. If updater or main Discord still fails, test curated fast repair profiles
+    if !repaired {
+        let settings = state.settings.lock().unwrap().clone();
+        let repair_order: &[&str] = if cfg!(feature = "global") {
+            &[
+                "global_default",
+                "global_sni_frag",
+                "global_wrong_checksum",
+                "global_balanced",
+                "global_ttl5",
+            ]
+        } else {
+            &[
+                "superonline_alt4",
+                "turkey_default",
+                "superonline_alt5",
+                "superonline_alt3",
+                "superonline_alt2",
+                "superonline_alt6",
+            ]
+        };
+
+        let mut tried_names: Vec<String> = Vec::new();
+        for pid in repair_order {
+            let Some(profile) = find_profile_in(pid, &settings.custom_profiles) else {
+                continue;
+            };
+            tried_names.push(profile.short_label.clone());
+            state.push_log(
+                &app,
+                "info",
+                "Discord Onarım",
+                format!("Discord updater için profil deneniyor: {}...", profile.short_label),
+            );
+
+            if start_instant_internal(&app, &state, &profile.id, false)
+                .await
+                .is_err()
+            {
+                continue;
+            }
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+
+            let (p_upd, p_web) = tokio::join!(
+                system::probe_url("https://updates.discord.com", 4500),
+                system::probe_url("https://discord.com", 4500),
+            );
+
+            if p_upd.ok && p_web.ok {
+                let updated = {
+                    let mut s = state.settings.lock().unwrap();
+                    s.selected_profile_id = profile.id.clone();
+                    let _ = save_settings(&s);
+                    s.clone()
+                };
+                let _ = app.emit("settings-changed", &updated);
+                current_endpoints = automation::probe_discord_endpoints().await;
+                updater_ok = current_endpoints
+                    .iter()
+                    .find(|e| e.url.contains("updates.discord.com"))
+                    .map(|e| e.ok)
+                    .unwrap_or(false);
+                web_ok = current_endpoints
+                    .iter()
+                    .find(|e| e.url == "https://discord.com")
+                    .map(|e| e.ok)
+                    .unwrap_or(false);
+                repaired = updater_ok && web_ok;
+                applied_profile_id = Some(profile.id.clone());
+                applied_profile_name = Some(profile.name.clone());
+                actions_taken.push(format!(
+                    "'{}' profili doğrulandı ve kalıcı olarak aktif edildi.",
+                    profile.name
+                ));
+                break;
+            }
+        }
+
+        if !repaired {
+            if !tried_names.is_empty() {
+                actions_taken.push(format!(
+                    "Denenen profiller yanıt vermedi: {}",
+                    tried_names.join(", ")
+                ));
+            }
+            if was_running {
+                if let Some(ref orig) = original_profile_id {
+                    let _ = start_instant_internal(&app, &state, orig, true).await;
+                }
+            } else {
+                let _ = stop_instant_internal(&app, &state, true).await;
+            }
+            current_endpoints = automation::probe_discord_endpoints().await;
+        }
+    }
+
+    drop(_guard);
+    let status = build_status(&app, &state).await;
+    rebuild_tray_menu(&app, status.instant_running || status.service.running, None);
+    let _ = app.emit("status-changed", &status);
+
+    let (diagnosed_issue, recommendation_tr, recommendation_en) = if repaired {
+        (
+            if applied_profile_id.is_some() {
+                "repaired_profile".into()
+            } else {
+                "healthy".into()
+            },
+            if let Some(ref pname) = applied_profile_name {
+                format!(
+                    "Discord erişimi '{pname}' profili ile onarıldı! Şimdi Discord uygulamasını sistem tepsisinden tamamen kapatıp tekrar açın."
+                )
+            } else {
+                "DNS ve süreç temizliği sonrası Discord uç noktalarına erişim sağlandı! Discord uygulamasını yeniden başlatabilirsiniz.".into()
+            },
+            if let Some(ref pname) = applied_profile_name {
+                format!(
+                    "Discord connectivity repaired with '{pname}'! Quit Discord completely from the system tray and relaunch it."
+                )
+            } else {
+                "Discord endpoints are reachable after DNS & process cleanup! You can now relaunch Discord.".into()
+            },
+        )
+    } else {
+        (
+            "unresolved".into(),
+            "Otomatik profil denemeleri 'updates.discord.com' engelini aşamadı. Lütfen DNS & DoH sekmesinden Cloudflare (1.1.1.1) veya Quad9 DoH etkinleştirip tekrar deneyin; ayrıca Kaspersky gibi antivirüs çakışmalarını kontrol edin.".into(),
+            "Automatic profile attempts could not bypass the block on updates.discord.com. Try enabling Cloudflare (1.1.1.1) or Quad9 DoH in the DNS & DoH tab, and check for antivirus conflicts like Kaspersky.".into(),
+        )
+    };
+
+    state.push_log(
+        &app,
+        if repaired { "success" } else { "warn" },
+        "Discord Onarım",
+        &recommendation_tr,
+    );
+
+    Ok(DiscordRepairReport {
+        diagnosed_issue,
+        repaired,
+        applied_profile_id,
+        applied_profile_name,
+        actions_taken,
+        endpoints: current_endpoints,
+        recommendation_tr,
+        recommendation_en,
+    })
+}
+
+#[tauri::command]
+async fn set_mini_mode(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+    always_on_top: Option<bool>,
+) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Ana pencere bulunamadı.".to_string())?;
+
+    if enabled {
+        if !state.mini_mode.load(Ordering::SeqCst) {
+            if let Some(bounds) = capture_window_bounds(&win) {
+                state.automation.lock().unwrap().saved_normal_bounds = Some(bounds.clone());
+                persist_window_bounds_now(&app, bounds);
+            }
+        }
+        state.mini_mode.store(true, Ordering::SeqCst);
+        let pin = always_on_top
+            .unwrap_or_else(|| state.settings.lock().unwrap().mini_mode_always_on_top);
+        if win.is_maximized().unwrap_or(false) {
+            let _ = win.unmaximize();
+        }
+        let _ = win.set_min_size(Some(LogicalSize::new(320.0_f64, 172.0_f64)));
+        let _ = win.set_size(LogicalSize::new(360.0_f64, 192.0_f64));
+        let _ = win.set_always_on_top(pin);
+        state.push_log(&app, "info", "Pencere", "Mini-Widget modu açıldı.");
+    } else {
+        state.mini_mode.store(false, Ordering::SeqCst);
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_min_size(Some(LogicalSize::new(900.0_f64, 620.0_f64)));
+        let saved = state
+            .automation
+            .lock()
+            .unwrap()
+            .saved_normal_bounds
+            .clone()
+            .or_else(|| state.settings.lock().unwrap().window_bounds.clone());
+        if let Some(ref b) = saved {
+            restore_window_bounds(&win, b);
+        } else {
+            let _ = win.set_size(LogicalSize::new(1080.0_f64, 720.0_f64));
+            let _ = win.center();
+        }
+        state.push_log(&app, "info", "Pencere", "Normal pencere moduna dönüldü.");
+    }
+
+    let status = build_status(&app, &state).await;
+    let _ = app.emit("status-changed", &status);
+    Ok(enabled)
+}
+
+#[tauri::command]
+fn set_always_on_top(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Ana pencere bulunamadı.".to_string())?;
+    win.set_always_on_top(enabled)
+        .map_err(|e| format!("Üstte tutma ayarı değiştirilemedi: {e}"))?;
+    let updated = {
+        let mut s = state.settings.lock().unwrap();
+        s.mini_mode_always_on_top = enabled;
+        let _ = save_settings(&s);
+        s.clone()
+    };
+    let _ = app.emit("settings-changed", &updated);
+    Ok(enabled)
+}
+
 fn spawn_watchdog(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
@@ -1951,11 +2831,21 @@ fn persist_window_bounds_now(app: &AppHandle, bounds: WindowBounds) {
 }
 
 fn schedule_window_bounds_save(app: AppHandle) {
+    if let Some(st) = app.try_state::<AppState>() {
+        if st.mini_mode.load(Ordering::SeqCst) {
+            return;
+        }
+    }
     let gen = WINDOW_BOUNDS_SAVE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(650)).await;
         if WINDOW_BOUNDS_SAVE_GEN.load(Ordering::SeqCst) != gen {
             return;
+        }
+        if let Some(st) = app.try_state::<AppState>() {
+            if st.mini_mode.load(Ordering::SeqCst) {
+                return;
+            }
         }
         if let Some(win) = app.get_webview_window("main") {
             if let Some(bounds) = capture_window_bounds(&win) {
@@ -2002,9 +2892,24 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
         let mut prev_wall = Utc::now();
         let mut prev_ip = system::detect_primary_route_ipv4();
         let mut was_offline_while_running = false;
+        let mut tick_count: u64 = 0;
+
+        // Initial network name detection shortly after launch
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if let Some(st) = app.try_state::<AppState>() {
+            if let Ok(info) = tokio::task::spawn_blocking(automation::detect_active_network).await {
+                st.automation.lock().unwrap().current_network_name = info.network_name.clone();
+                if let Some(ref name) = info.network_name {
+                    let _ = apply_network_rule_for_name(&app, &st, name).await;
+                }
+                let status = build_status(&app, &st).await;
+                let _ = app.emit("status-changed", &status);
+            }
+        }
 
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
+            tick_count = tick_count.wrapping_add(1);
             let now = Utc::now();
             let wall_delta = (now - prev_wall).num_seconds();
             prev_wall = now;
@@ -2017,9 +2922,50 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                 continue;
             }
 
-            let auto_recover = st.settings.lock().unwrap().auto_recover_network;
+            let (auto_recover, rules_enabled) = {
+                let s = st.settings.lock().unwrap();
+                (s.auto_recover_network, s.network_rules_enabled)
+            };
+
+            let curr_ip = system::detect_primary_route_ipv4();
+            let ip_changed = prev_ip.is_some() && curr_ip.is_some() && prev_ip != curr_ip;
+            let woke_from_sleep = wall_delta >= 25;
+
+            // Check per-network SSID / Ethernet rules on IP change, wake, or periodically
+            let should_poll_network_name = woke_from_sleep
+                || ip_changed
+                || (was_offline_while_running && curr_ip.is_some())
+                || (rules_enabled && tick_count % 6 == 0)
+                || (!rules_enabled && tick_count % 12 == 0);
+
+            let mut rule_handled_switch = false;
+            if should_poll_network_name {
+                if let Ok(info) =
+                    tokio::task::spawn_blocking(automation::detect_active_network).await
+                {
+                    let name_changed = {
+                        let mut auto = st.automation.lock().unwrap();
+                        let changed = auto.current_network_name != info.network_name;
+                        auto.current_network_name = info.network_name.clone();
+                        if changed {
+                            auto.last_applied_network = None;
+                        }
+                        changed
+                    };
+                    if let Some(ref name) = info.network_name {
+                        if apply_network_rule_for_name(&app, &st, name).await {
+                            rule_handled_switch = true;
+                        }
+                    }
+                    if name_changed && !rule_handled_switch {
+                        let status = build_status(&app, &st).await;
+                        let _ = app.emit("status-changed", &status);
+                    }
+                }
+            }
+
             if !auto_recover {
-                prev_ip = system::detect_primary_route_ipv4();
+                prev_ip = curr_ip;
                 was_offline_while_running = false;
                 continue;
             }
@@ -2028,8 +2974,6 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                 let guard = st.process.lock().await;
                 (guard.desired_running, guard.desired_profile_id.clone())
             };
-
-            let curr_ip = system::detect_primary_route_ipv4();
 
             if !desired_running {
                 prev_ip = curr_ip;
@@ -2042,8 +2986,14 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                 continue;
             };
 
+            if rule_handled_switch {
+                prev_ip = curr_ip;
+                was_offline_while_running = false;
+                continue;
+            }
+
             // 1. Sleep / Hibernate wake detection (wall clock jumped >= 25s across a 5s sleep)
-            if wall_delta >= 25 {
+            if woke_from_sleep {
                 st.push_log(
                     &app,
                     "warn",
@@ -2072,7 +3022,6 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                 continue;
             }
 
-            let ip_changed = prev_ip.is_some() && prev_ip != curr_ip;
             if ip_changed || was_offline_while_running {
                 let old_label = prev_ip.clone().unwrap_or_else(|| "çevrimdışı".into());
                 let new_label = curr_ip.clone().unwrap_or_default();
@@ -2098,6 +3047,292 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                 }
             } else {
                 prev_ip = curr_ip;
+            }
+        }
+    });
+}
+
+fn spawn_process_watcher(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+            if st.testing.load(Ordering::SeqCst) || !st.is_admin {
+                continue;
+            }
+
+            let settings = st.settings.lock().unwrap().clone();
+            if !settings.process_watcher_enabled || settings.run_mode == "service" {
+                continue;
+            }
+            if settings.trigger_processes.is_empty() && settings.pause_processes.is_empty() {
+                continue;
+            }
+
+            let running_procs =
+                tokio::task::spawn_blocking(automation::list_running_process_names)
+                    .await
+                    .unwrap_or_default();
+
+            // Priority 1: Game / Anti-Cheat pause processes
+            let matched_pause = settings
+                .pause_processes
+                .iter()
+                .find(|p| running_procs.contains(p.as_str()))
+                .cloned();
+
+            if let Some(pause_proc) = matched_pause {
+                let already_paused = st.automation.lock().unwrap().paused_by_process.is_some();
+                if !already_paused {
+                    let (is_running, cur_profile) = {
+                        let g = st.process.lock().await;
+                        (g.child.is_some(), g.active_profile_id.clone())
+                    };
+                    if is_running {
+                        let use_blacklist_pause = settings.pause_action == "blacklist"
+                            && !settings.blacklist_enabled
+                            && !settings.blacklist_domains.is_empty();
+
+                        if use_blacklist_pause {
+                            {
+                                let mut auto = st.automation.lock().unwrap();
+                                auto.paused_by_process = Some(pause_proc.clone());
+                                auto.pause_saved_profile = cur_profile.clone();
+                                auto.pause_saved_blacklist = Some(false);
+                            }
+                            let updated = {
+                                let mut s = st.settings.lock().unwrap();
+                                s.blacklist_enabled = true;
+                                s.clone()
+                            };
+                            let _ = app.emit("settings-changed", &updated);
+                            let pid = cur_profile.unwrap_or(settings.selected_profile_id.clone());
+                            st.push_log(
+                                &app,
+                                "warn",
+                                "Uygulama İzleyici",
+                                format!(
+                                    "'{pause_proc}' algılandı — geçici olarak Yalnızca Domain Listesi (Blacklist) moduna geçiliyor..."
+                                ),
+                            );
+                            let _ = start_instant_internal(&app, &st, &pid, false).await;
+                            notify_if_allowed(
+                                &st,
+                                "watchdog",
+                                "peepDPI — Oyun / Anti-Cheat Koruması",
+                                format!(
+                                    "{pause_proc} algılandı; geçici olarak Yalnızca Domain Listesi moduna geçildi."
+                                ),
+                            );
+                        } else {
+                            {
+                                let mut auto = st.automation.lock().unwrap();
+                                auto.paused_by_process = Some(pause_proc.clone());
+                                auto.pause_saved_profile =
+                                    cur_profile.or(Some(settings.selected_profile_id.clone()));
+                                auto.pause_saved_blacklist = None;
+                            }
+                            let _ = stop_instant_internal(&app, &st, true).await;
+                            st.push_log(
+                                &app,
+                                "warn",
+                                "Uygulama İzleyici",
+                                format!(
+                                    "'{pause_proc}' algılandı — Anti-Cheat uyumluluğu için peepDPI geçici olarak duraklatıldı."
+                                ),
+                            );
+                            let status = build_status(&app, &st).await;
+                            let _ = app.emit("status-changed", &status);
+                            notify_if_allowed(
+                                &st,
+                                "disconnect",
+                                "peepDPI — Oyun / Anti-Cheat Koruması",
+                                format!(
+                                    "{pause_proc} çalıştığı için peepDPI geçici olarak duraklatıldı; kapanınca devam edecek."
+                                ),
+                            );
+                        }
+                    }
+                }
+                continue;
+            } else {
+                let (was_paused, saved_prof, saved_bl) = {
+                    let mut auto = st.automation.lock().unwrap();
+                    (
+                        auto.paused_by_process.take(),
+                        auto.pause_saved_profile.take(),
+                        auto.pause_saved_blacklist.take(),
+                    )
+                };
+                if let Some(ended_proc) = was_paused {
+                    if let Some(orig_bl) = saved_bl {
+                        let updated = {
+                            let mut s = st.settings.lock().unwrap();
+                            s.blacklist_enabled = orig_bl;
+                            let _ = save_settings(&s);
+                            s.clone()
+                        };
+                        let _ = app.emit("settings-changed", &updated);
+                        let pid = saved_prof.unwrap_or(updated.selected_profile_id.clone());
+                        st.push_log(
+                            &app,
+                            "success",
+                            "Uygulama İzleyici",
+                            format!("'{ended_proc}' kapandı — tam trafik moduna geri dönülüyor..."),
+                        );
+                        let _ = start_instant_internal(&app, &st, &pid, false).await;
+                        notify_if_allowed(
+                            &st,
+                            "watchdog",
+                            "peepDPI — Koruma Devam Ediyor",
+                            format!("{ended_proc} kapandı; normal DPI moduna geri dönüldü."),
+                        );
+                    } else if let Some(pid) = saved_prof {
+                        st.push_log(
+                            &app,
+                            "success",
+                            "Uygulama İzleyici",
+                            format!("'{ended_proc}' kapandı — peepDPI otomatik devam ettiriliyor..."),
+                        );
+                        if start_instant_internal(&app, &st, &pid, false).await.is_ok() {
+                            notify_if_allowed(
+                                &st,
+                                "watchdog",
+                                "peepDPI — Otomatik Devam Edildi",
+                                format!("{ended_proc} kapandı; DPI bağlantısı yeniden kuruldu."),
+                            );
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            // Priority 2: Auto-trigger processes
+            let matched_trigger = settings
+                .trigger_processes
+                .iter()
+                .find(|p| running_procs.contains(p.as_str()))
+                .cloned();
+
+            if let Some(trig_proc) = matched_trigger {
+                let is_running = st.process.lock().await.child.is_some();
+                let already_triggered = st.automation.lock().unwrap().triggered_by_process.is_some();
+                if !is_running && !already_triggered {
+                    st.automation.lock().unwrap().triggered_by_process = Some(trig_proc.clone());
+                    let pid = settings.selected_profile_id.clone();
+                    st.push_log(
+                        &app,
+                        "info",
+                        "Uygulama İzleyici",
+                        format!("'{trig_proc}' algılandı — peepDPI otomatik başlatılıyor..."),
+                    );
+                    if start_instant_internal(&app, &st, &pid, false).await.is_ok() {
+                        notify_if_allowed(
+                            &st,
+                            "watchdog",
+                            "peepDPI — Otomatik Başlatıldı",
+                            format!("{trig_proc} açıldığı için DPI koruması otomatik etkinleştirildi."),
+                        );
+                    }
+                }
+            } else {
+                let prev_trigger = st.automation.lock().unwrap().triggered_by_process.take();
+                if let Some(ended_proc) = prev_trigger {
+                    if settings.trigger_auto_stop {
+                        let is_running = st.process.lock().await.child.is_some();
+                        if is_running {
+                            let _ = stop_instant_internal(&app, &st, true).await;
+                            st.push_log(
+                                &app,
+                                "info",
+                                "Uygulama İzleyici",
+                                format!(
+                                    "'{ended_proc}' kapandı — otomatik durdurma etkin olduğu için bağlantı kesildi."
+                                ),
+                            );
+                        }
+                    }
+                    let status = build_status(&app, &st).await;
+                    let _ = app.emit("status-changed", &status);
+                }
+            }
+        }
+    });
+}
+
+fn spawn_smart_failover(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut last_check = std::time::Instant::now();
+        loop {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+            if !st.is_admin || st.testing.load(Ordering::SeqCst) {
+                continue;
+            }
+            let settings = st.settings.lock().unwrap().clone();
+            if !settings.failover_enabled
+                || settings.failover_profile_ids.is_empty()
+                || settings.run_mode == "service"
+            {
+                last_check = std::time::Instant::now();
+                continue;
+            }
+
+            let is_paused = st.automation.lock().unwrap().paused_by_process.is_some();
+            let is_running = st.process.lock().await.child.is_some();
+            if !is_running || is_paused {
+                last_check = std::time::Instant::now();
+                continue;
+            }
+
+            let interval_secs = (settings.failover_interval_minutes.clamp(1, 120) as u64) * 60;
+            if last_check.elapsed() < Duration::from_secs(interval_secs) {
+                continue;
+            }
+            last_check = std::time::Instant::now();
+
+            let test_url = if settings.test_url.trim().is_empty() {
+                "https://discord.com".to_string()
+            } else {
+                settings.test_url.trim().to_string()
+            };
+
+            let probe1 = system::probe_url(&test_url, 5000).await;
+            if probe1.ok {
+                continue;
+            }
+
+            st.push_log(
+                &app,
+                "warn",
+                "Failover",
+                format!(
+                    "Sağlık kontrolü başarısız ({test_url}: {}) — 10 sn sonra tekrar doğrulanıyor...",
+                    probe1.detail
+                ),
+            );
+            tokio::time::sleep(Duration::from_secs(10)).await;
+
+            // Re-verify still connected and not testing/paused
+            let still_running = st.process.lock().await.child.is_some();
+            let still_paused = st.automation.lock().unwrap().paused_by_process.is_some();
+            if !still_running || still_paused || st.testing.load(Ordering::SeqCst) {
+                continue;
+            }
+
+            let probe2 = system::probe_url(&test_url, 5000).await;
+            if !probe2.ok {
+                let _ = execute_failover_internal(
+                    &app,
+                    &st,
+                    "2 ardışık sağlık kontrolü başarısız oldu",
+                )
+                .await;
+                last_check = std::time::Instant::now();
             }
         }
     });
@@ -2218,6 +3453,8 @@ pub fn run() {
             setup_tray(app.handle())?;
             spawn_watchdog(app.handle().clone());
             spawn_network_sleep_monitor(app.handle().clone());
+            spawn_process_watcher(app.handle().clone());
+            spawn_smart_failover(app.handle().clone());
 
             let cli_args: Vec<String> = std::env::args().collect();
             let cli_minimized = cli_args.iter().any(|a| a == "--minimized");
@@ -2426,9 +3663,16 @@ pub fn run() {
                 schedule_window_bounds_save(window.app_handle().clone());
             }
             WindowEvent::CloseRequested { api, .. } => {
-                if let Some(win) = window.app_handle().get_webview_window("main") {
-                    if let Some(bounds) = capture_window_bounds(&win) {
-                        persist_window_bounds_now(window.app_handle(), bounds);
+                let is_mini = window
+                    .app_handle()
+                    .try_state::<AppState>()
+                    .map(|s| s.mini_mode.load(Ordering::SeqCst))
+                    .unwrap_or(false);
+                if !is_mini {
+                    if let Some(win) = window.app_handle().get_webview_window("main") {
+                        if let Some(bounds) = capture_window_bounds(&win) {
+                            persist_window_bounds_now(window.app_handle(), bounds);
+                        }
                     }
                 }
                 let minimize_to_tray = window
@@ -2498,6 +3742,12 @@ pub fn run() {
             get_bug_report_suggestion,
             prepare_bug_report,
             open_bug_report_issue,
+            get_active_network,
+            fetch_remote_blacklist,
+            run_manual_failover,
+            run_discord_repair,
+            set_mini_mode,
+            set_always_on_top,
         ])
         .build(tauri::generate_context!())
         .expect("Tauri uygulaması başlatılamadı");
@@ -2528,10 +3778,14 @@ mod tests {
             "not a valid domain!!".into(),
         ];
         s.hotkey_shortcut = "invalid".into();
+        s.trigger_processes = vec!["Discord".into(), "bad;cmd.exe".into()];
+        s.pause_action = "invalid_action".into();
+        s.failover_interval_minutes = 0;
+        s.blacklist_remote_url = "http://localhost/list.txt".into();
         let envelope = SettingsBackupEnvelope {
             format: "peepdpi-backup-v1".into(),
-            app_version: "1.0.6".into(),
-            exported_at: "2026-12-02T19:00:00Z".into(),
+            app_version: "1.0.8".into(),
+            exported_at: "2026-12-06T19:00:00Z".into(),
             settings: s,
         };
         let raw = serde_json::to_string(&envelope).unwrap();
@@ -2539,6 +3793,10 @@ mod tests {
         assert_eq!(parsed.theme, "light");
         assert_eq!(parsed.blacklist_domains, vec!["discord.com".to_string()]);
         assert_eq!(parsed.hotkey_shortcut, "Ctrl+Alt+P");
+        assert_eq!(parsed.trigger_processes, vec!["discord.exe".to_string()]);
+        assert_eq!(parsed.pause_action, "stop");
+        assert_eq!(parsed.failover_interval_minutes, 5);
+        assert!(parsed.blacklist_remote_url.is_empty());
         assert!(parsed.onboarding_completed);
     }
 

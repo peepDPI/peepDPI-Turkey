@@ -1474,6 +1474,10 @@ mod tests {
             hotkey_error: None,
             is_store_build: false,
             edition: "turkey".into(),
+            current_network_name: None,
+            paused_by_process: None,
+            triggered_by_process: None,
+            mini_mode: false,
         }
     }
 

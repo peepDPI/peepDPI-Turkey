@@ -1632,7 +1632,7 @@ pub async fn detect_isp_and_recommend() -> Result<IspDetectionResult, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(7))
         .connect_timeout(Duration::from_secs(5))
-        .user_agent("peepDPI/1.0.7")
+        .user_agent(format!("peepDPI/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
 

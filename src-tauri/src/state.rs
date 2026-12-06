@@ -1,4 +1,4 @@
-use crate::models::{AppSettings, LogEntry};
+use crate::models::{AppSettings, LogEntry, WindowBounds};
 use crate::profiles::load_settings;
 use chrono::Local;
 use std::collections::VecDeque;
@@ -8,6 +8,17 @@ use tauri::{AppHandle, Emitter};
 use tokio::process::Child;
 
 const MAX_LOGS: usize = 500;
+
+#[derive(Default)]
+pub struct AutomationRuntime {
+    pub current_network_name: Option<String>,
+    pub last_applied_network: Option<String>,
+    pub paused_by_process: Option<String>,
+    pub pause_saved_profile: Option<String>,
+    pub pause_saved_blacklist: Option<bool>,
+    pub triggered_by_process: Option<String>,
+    pub saved_normal_bounds: Option<WindowBounds>,
+}
 
 pub struct InstantProcessState {
     pub child: Option<Child>,
@@ -38,6 +49,8 @@ impl Default for InstantProcessState {
 pub struct AppState {
     pub process: tokio::sync::Mutex<InstantProcessState>,
     pub settings: Mutex<AppSettings>,
+    pub automation: Mutex<AutomationRuntime>,
+    pub mini_mode: AtomicBool,
     pub logs: Mutex<VecDeque<LogEntry>>,
     pub next_log_id: Mutex<u64>,
     pub testing: Arc<AtomicBool>,
@@ -51,6 +64,8 @@ impl AppState {
         Self {
             process: tokio::sync::Mutex::new(InstantProcessState::default()),
             settings: Mutex::new(load_settings()),
+            automation: Mutex::new(AutomationRuntime::default()),
+            mini_mode: AtomicBool::new(false),
             logs: Mutex::new(VecDeque::with_capacity(MAX_LOGS)),
             next_log_id: Mutex::new(1),
             testing: Arc::new(AtomicBool::new(false)),

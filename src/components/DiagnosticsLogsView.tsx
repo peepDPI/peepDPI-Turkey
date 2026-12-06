@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Bug,
   Check,
@@ -27,6 +28,7 @@ import {
 import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
+  DiscordRepairReport,
   EmergencyRecoveryReport,
   LogEntry,
 } from "../types";
@@ -39,6 +41,8 @@ interface DiagnosticsLogsViewProps {
   defenderBusy: boolean;
   recoveryBusy: boolean;
   recoveryReport: EmergencyRecoveryReport | null;
+  discordRepairBusy: boolean;
+  discordRepairReport: DiscordRepairReport | null;
   logs: LogEntry[];
   onRunDiagnostics: () => void;
   onClearLogs: () => void;
@@ -46,6 +50,7 @@ interface DiagnosticsLogsViewProps {
   onCleanWinDivert: () => void;
   onToggleDefenderExclusion: (add: boolean) => Promise<void>;
   onRunEmergencyRecovery: () => Promise<void>;
+  onRunDiscordRepair: (autoFix: boolean) => Promise<void>;
   onOpenBugReport: () => void;
 }
 
@@ -73,6 +78,8 @@ export function DiagnosticsLogsView({
   defenderBusy,
   recoveryBusy,
   recoveryReport,
+  discordRepairBusy,
+  discordRepairReport,
   logs,
   onRunDiagnostics,
   onClearLogs,
@@ -80,6 +87,7 @@ export function DiagnosticsLogsView({
   onCleanWinDivert,
   onToggleDefenderExclusion,
   onRunEmergencyRecovery,
+  onRunDiscordRepair,
   onOpenBugReport,
 }: DiagnosticsLogsViewProps) {
   const { lang, tr } = useI18n();
@@ -525,6 +533,154 @@ export function DiagnosticsLogsView({
             )}
           </div>
         </div>
+      </div>
+
+      {/* v1.0.8: One-Click "Discord Update Failed" Diagnostic & Repair */}
+      <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-4 space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
+              <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
+                {tr(
+                  '"Discord Update Failed" Teşhis & Tek Tık Onarım',
+                  '"Discord Update Failed" Diagnostic & 1-Click Repair'
+                )}
+              </h3>
+              {discordRepairReport && (
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                    discordRepairReport.repaired
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                      : "bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-800"
+                  }`}
+                >
+                  {discordRepairReport.repaired
+                    ? tr("Erişim Sağlandı", "Reachable")
+                    : tr("Müdahale Gerekli", "Needs Attention")}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              {tr(
+                "Discord'un 'Update failed - retrying' döngüsünü tespit etmek için Web, Updater, Gateway ve CDN uç noktalarını paralel yoklar; Tek Tık Onarım ile DNS önbelleğini temizler, çakışan süreçleri kapatır ve çalışan profili otomatik aktif eder.",
+                "Concurrently probes Discord Web, Updater, Gateway, and CDN endpoints to isolate the 'Update failed - retrying' loop; 1-Click Repair flushes DNS, clears duplicate processes, and activates a verified working profile."
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onRunDiscordRepair(false)}
+              disabled={discordRepairBusy}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {discordRepairBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Activity className="w-3.5 h-3.5" />
+              )}
+              {tr("4 Uç Noktayı Test Et", "Probe 4 Endpoints")}
+            </button>
+
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => onRunDiscordRepair(true)}
+                disabled={discordRepairBusy}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {discordRepairBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Wrench className="w-3.5 h-3.5" />
+                )}
+                {discordRepairBusy
+                  ? tr("Onarılıyor...", "Repairing...")
+                  : tr("Tek Tıkla Teşhis & Onar", "1-Click Diagnose & Repair")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRelaunchAdmin}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black text-xs font-semibold cursor-pointer"
+              >
+                {tr("Onarım için Yönetici Yetkisi", "Admin Required for Repair")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {discordRepairReport && (
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {discordRepairReport.endpoints.map((ep) => (
+                <div
+                  key={ep.url}
+                  className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 flex items-start justify-between gap-2"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    {ep.ok ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950 dark:text-white shrink-0 mt-0.5" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-zinc-950 dark:text-white truncate">
+                        {ep.label}
+                      </div>
+                      <div className="text-[10px] font-mono text-zinc-500 truncate">
+                        {ep.url.replace(/^https:\/\//, "")}
+                      </div>
+                      {!ep.ok && (
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-2">
+                          {ep.detail}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                      ep.ok
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                        : "bg-zinc-200 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+                    }`}
+                  >
+                    {ep.ok && ep.latencyMs !== null
+                      ? `${ep.latencyMs} ms`
+                      : ep.ok
+                      ? "OK"
+                      : tr("Hata", "Fail")}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-zinc-100/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 text-[11px] text-zinc-800 dark:text-zinc-200 leading-relaxed">
+              {lang === "en"
+                ? discordRepairReport.recommendationEn
+                : discordRepairReport.recommendationTr}
+            </div>
+
+            {discordRepairReport.actionsTaken.length > 0 && (
+              <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  {tr("Uygulanan Onarım Adımları", "Repair Actions Taken")}
+                </div>
+                {discordRepairReport.actionsTaken.map((act, i) => (
+                  <div
+                    key={i}
+                    className="flex items-start gap-1.5 text-[11px] text-zinc-700 dark:text-zinc-300"
+                  >
+                    <Check className="w-3 h-3 text-zinc-950 dark:text-white shrink-0 mt-0.5" />
+                    <span>{act}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Live Log Console */}

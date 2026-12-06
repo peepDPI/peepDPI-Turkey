@@ -52,6 +52,13 @@ export interface CustomDnsConfig {
   ipv6Port: number;
 }
 
+export interface NetworkProfileRule {
+  id: string;
+  networkName: string;
+  action: "profile" | "stop";
+  profileId: string | null;
+}
+
 export interface AppSettings {
   selectedProfileId: string;
   dnsPresetId: string;
@@ -77,6 +84,18 @@ export interface AppSettings {
   notifyOnWatchdog: boolean;
   notifyOnDisconnect: boolean;
   notifyOnUpdate: boolean;
+  networkRulesEnabled: boolean;
+  networkRules: NetworkProfileRule[];
+  processWatcherEnabled: boolean;
+  triggerProcesses: string[];
+  triggerAutoStop: boolean;
+  pauseProcesses: string[];
+  pauseAction: "stop" | "blacklist";
+  failoverEnabled: boolean;
+  failoverProfileIds: string[];
+  failoverIntervalMinutes: number;
+  blacklistRemoteUrl: string;
+  miniModeAlwaysOnTop: boolean;
 }
 
 export interface LogEntry {
@@ -115,6 +134,10 @@ export interface AppStatus {
   hotkeyError: string | null;
   isStoreBuild?: boolean;
   edition?: "turkey" | "global";
+  currentNetworkName?: string | null;
+  pausedByProcess?: string | null;
+  triggeredByProcess?: string | null;
+  miniMode?: boolean;
 }
 
 export interface ProfileTestResult {
@@ -309,4 +332,37 @@ export interface IspDetectionResult {
   backupProfileId: string | null;
   reasonTr: string;
   reasonEn: string;
+}
+
+export interface ActiveNetworkInfo {
+  networkName: string | null;
+  connectionType: "wifi" | "ethernet" | "unknown";
+  interfaceName: string | null;
+  localIpv4: string | null;
+}
+
+export interface RemoteBlacklistResult {
+  url: string;
+  fetchedCount: number;
+  domains: string[];
+}
+
+export interface DiscordEndpointCheck {
+  label: string;
+  url: string;
+  ok: boolean;
+  latencyMs: number | null;
+  httpStatus: number | null;
+  detail: string;
+}
+
+export interface DiscordRepairReport {
+  diagnosedIssue: string;
+  repaired: boolean;
+  appliedProfileId: string | null;
+  appliedProfileName: string | null;
+  actionsTaken: string[];
+  endpoints: DiscordEndpointCheck[];
+  recommendationTr: string;
+  recommendationEn: string;
 }

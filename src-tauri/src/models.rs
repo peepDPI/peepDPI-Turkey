@@ -81,6 +81,23 @@ fn default_hotkey_shortcut() -> String {
     "Ctrl+Alt+P".to_string()
 }
 
+fn default_pause_action() -> String {
+    "stop".to_string()
+}
+
+fn default_failover_interval() -> u32 {
+    5
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkProfileRule {
+    pub id: String,
+    pub network_name: String,
+    pub action: String, // "profile" | "stop"
+    pub profile_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowBounds {
@@ -147,6 +164,30 @@ pub struct AppSettings {
     pub notify_on_update: bool,
     #[serde(default)]
     pub window_bounds: Option<WindowBounds>,
+    #[serde(default)]
+    pub network_rules_enabled: bool,
+    #[serde(default)]
+    pub network_rules: Vec<NetworkProfileRule>,
+    #[serde(default)]
+    pub process_watcher_enabled: bool,
+    #[serde(default)]
+    pub trigger_processes: Vec<String>,
+    #[serde(default)]
+    pub trigger_auto_stop: bool,
+    #[serde(default)]
+    pub pause_processes: Vec<String>,
+    #[serde(default = "default_pause_action")]
+    pub pause_action: String, // "stop" | "blacklist"
+    #[serde(default)]
+    pub failover_enabled: bool,
+    #[serde(default)]
+    pub failover_profile_ids: Vec<String>,
+    #[serde(default = "default_failover_interval")]
+    pub failover_interval_minutes: u32,
+    #[serde(default)]
+    pub blacklist_remote_url: String,
+    #[serde(default = "default_true")]
+    pub mini_mode_always_on_top: bool,
 }
 
 impl Default for AppSettings {
@@ -186,6 +227,18 @@ impl Default for AppSettings {
             notify_on_disconnect: true,
             notify_on_update: true,
             window_bounds: None,
+            network_rules_enabled: false,
+            network_rules: Vec::new(),
+            process_watcher_enabled: false,
+            trigger_processes: Vec::new(),
+            trigger_auto_stop: false,
+            pause_processes: Vec::new(),
+            pause_action: default_pause_action(),
+            failover_enabled: false,
+            failover_profile_ids: Vec::new(),
+            failover_interval_minutes: default_failover_interval(),
+            blacklist_remote_url: String::new(),
+            mini_mode_always_on_top: true,
         }
     }
 }
@@ -234,6 +287,14 @@ pub struct AppStatus {
     pub is_store_build: bool,
     #[serde(default)]
     pub edition: String, // "turkey" | "global"
+    #[serde(default)]
+    pub current_network_name: Option<String>,
+    #[serde(default)]
+    pub paused_by_process: Option<String>,
+    #[serde(default)]
+    pub triggered_by_process: Option<String>,
+    #[serde(default)]
+    pub mini_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -464,3 +525,45 @@ pub struct IspDetectionResult {
     pub reason_tr: String,
     pub reason_en: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveNetworkInfo {
+    pub network_name: Option<String>,
+    pub connection_type: String, // "wifi" | "ethernet" | "unknown"
+    pub interface_name: Option<String>,
+    pub local_ipv4: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBlacklistResult {
+    pub url: String,
+    pub fetched_count: usize,
+    pub domains: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscordEndpointCheck {
+    pub label: String,
+    pub url: String,
+    pub ok: bool,
+    pub latency_ms: Option<u64>,
+    pub http_status: Option<u16>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscordRepairReport {
+    pub diagnosed_issue: String,
+    pub repaired: bool,
+    pub applied_profile_id: Option<String>,
+    pub applied_profile_name: Option<String>,
+    pub actions_taken: Vec<String>,
+    pub endpoints: Vec<DiscordEndpointCheck>,
+    pub recommendation_tr: String,
+    pub recommendation_en: String,
+}
+

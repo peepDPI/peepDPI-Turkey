@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: peepDPI.peepDPI-Turkey
+PackageVersion: 1.0.8
+PackageLocale: tr-TR
+Publisher: Emir Can (peepDPI)
+PublisherUrl: https://peepdpi.com
+PublisherSupportUrl: https://peepdpi.com/iletisim
+PrivacyUrl: https://peepdpi.com/gizlilik-politikasi
+Author: Emir Can
+PackageName: peepDPI
+PackageUrl: https://github.com/peepDPI/peepDPI-Turkey
+License: Özel Lisans (Kişisel ve ticari olmayan kullanım için ücretsiz)
+LicenseUrl: https://github.com/peepDPI/peepDPI-Turkey/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Emir Can (peepDPI). Tüm Hakları Saklıdır.
+ShortDescription: Türkiye için geliştirilen minimalist siyah-beyaz Windows DPI atlatma, DNS hız testi ve Windows 11 şifreli DNS (DoH) masaüstü uygulaması.
+Description: >-
+  peepDPI (Türkiye Sürümü), Windows 10 ve Windows 11 (x64) için Rust ve Tauri v2 ile geliştirilmiş minimalist siyah-beyaz bir masaüstü ağ uygulamasıdır.
+  Türkiye ve Superonline profilleri, Wi-Fi/ağ bazlı otomatik profil kuralları, anti-cheat korumalı uygulama izleyicisi, akıllı yedek profil (Smart Failover), tek tık Discord Update Failed onarım aracı, isteğe bağlı İSS algılama, eşzamanlı DNS hız testi, Windows 11 yerleşik Şifreli DNS (DoH), uzak HTTPS senkronizasyonlu Blacklist filtresi, kompakt Mini-Widget modu ve 5 adımlı Acil Ağ Kurtarma özelliklerini tek arayüzde sunar.
+  VPN değildir; sıfır telemetri ile çalışır.
+Tags:
+  - dpi
+  - dns
+  - doh
+  - goodbyedpi
+  - windivert
+  - ag-yoneticisi
+  - turkiye
+ReleaseNotes: >-
+  - Wi-Fi / Ağ Bazlı Otomatik Profil Kuralları: SSID ve Ethernet adına göre otomatik profil geçişi veya durdurma (* joker karakter destekli).
+  - Uygulama Algılayıcı (Process Watcher & Anti-Cheat Koruması): discord.exe / robloxplayerbeta.exe açılınca otomatik bağlanma; vgc.exe / VALORANT / faceitclient.exe gibi oyun ve anti-cheat süreçlerinde korumayı geçici duraklatma veya Blacklist moduna alma.
+  - Akıllı Yedek Profil (Smart Failover): Hedef bağlantı düştüğünde yedek profil zincirindeki çalışan ilk profile otomatik geçiş.
+  - Tek Tık Discord Update Failed Teşhis & Onarım: 4 Discord uç noktasını paralel test eder, DNS önbelleğini temizler ve çalışan profili otomatik aktif eder.
+  - Blacklist .txt İçe/Dışa Aktarım & Uzak HTTPS Liste Senkronizasyonu.
+  - Kompakt Mini-Widget Modu: 360x192 Always-on-Top monokrom mini pencere.
+ReleaseNotesUrl: https://github.com/peepDPI/peepDPI-Turkey/releases/tag/v1.0.8
+ManifestType: locale
+ManifestVersion: 1.6.0

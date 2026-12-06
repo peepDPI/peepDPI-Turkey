@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Bell,
   Check,
   Copy,
+  Cpu,
   Download,
   ExternalLink,
   FileDown,
   FileUp,
+  Gamepad2,
   Globe,
   History,
   Keyboard,
@@ -15,21 +19,29 @@ import {
   Monitor,
   Moon,
   Palette,
+  Plus,
   RefreshCw,
+  Repeat,
   RotateCcw,
   Server,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
+  Trash2,
+  Wifi,
+  X,
   Zap,
 } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
 import { APP_VERSION, GITHUB_REPO_URL } from "../changelog";
-import { useI18n } from "../i18n";
+import { localizeProfile, useI18n } from "../i18n";
 import type {
+  ActiveNetworkInfo,
   AppSettings,
   AppStatus,
   LanguageMode,
+  NetworkProfileRule,
+  Profile,
   TabId,
   ThemeMode,
   UpdateCheckResult,
@@ -39,6 +51,10 @@ import type {
 interface SettingsViewProps {
   settings: AppSettings;
   status: AppStatus | null;
+  profiles: Profile[];
+  activeNetwork: ActiveNetworkInfo | null;
+  refreshingNetwork: boolean;
+  failoverBusy: boolean;
   updateCheck: UpdateCheckResult | null;
   checkingUpdate: boolean;
   downloadingUpdate: boolean;
@@ -59,11 +75,35 @@ interface SettingsViewProps {
   onExportSettings: () => Promise<void>;
   onImportSettings: (jsonText: string) => Promise<void>;
   onResetSettings: () => Promise<void>;
+  onRefreshNetwork: () => Promise<void>;
+  onRunManualFailover: () => Promise<void>;
 }
 
 type SettingsSubTab = "appearance" | "automation" | "general" | "updates";
 
 const HOTKEY_PRESETS = ["Ctrl+Alt+P", "Ctrl+Shift+D", "Alt+F10"];
+const TRIGGER_PROCESS_PRESETS = [
+  "discord.exe",
+  "robloxplayerbeta.exe",
+  "steam.exe",
+];
+const PAUSE_PROCESS_PRESETS = [
+  "vgc.exe",
+  "valorant-win64-shipping.exe",
+  "faceitclient.exe",
+  "riotclientservices.exe",
+];
+const FAILOVER_INTERVAL_OPTIONS = [3, 5, 10, 15, 30];
+
+function cleanProcessName(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^"+|"+$/g, "");
+  if (!trimmed) return null;
+  const base = trimmed.split(/[\\/]/).pop()?.trim().toLowerCase() ?? "";
+  if (!base || base.length > 64) return null;
+  const withExt = base.endsWith(".exe") ? base : `${base}.exe`;
+  if (!/^[a-z0-9._-]{5,64}$/.test(withExt)) return null;
+  return withExt;
+}
 
 function formatKeyEventToShortcut(e: KeyboardEvent): string | null {
   const mods: string[] = [];
@@ -121,6 +161,10 @@ function ToggleSwitch({
 export function SettingsView({
   settings,
   status,
+  profiles,
+  activeNetwork,
+  refreshingNetwork,
+  failoverBusy,
   updateCheck,
   checkingUpdate,
   downloadingUpdate,
@@ -137,8 +181,14 @@ export function SettingsView({
   onExportSettings,
   onImportSettings,
   onResetSettings,
+  onRefreshNetwork,
+  onRunManualFailover,
 }: SettingsViewProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
+  const localizedProfiles = useMemo(
+    () => profiles.map((p) => localizeProfile(p, lang)),
+    [profiles, lang]
+  );
   const [subTab, setSubTab] = useState<SettingsSubTab>("appearance");
   const [testUrlDraft, setTestUrlDraft] = useState(
     settings.testUrl || "https://discord.com"
@@ -152,6 +202,117 @@ export function SettingsView({
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // v1.0.8 Automation Local Draft State
+  const [netRuleName, setNetRuleName] = useState("");
+  const [netRuleAction, setNetRuleAction] = useState<"profile" | "stop">(
+    "profile"
+  );
+  const [netRuleProfileId, setNetRuleProfileId] = useState(
+    settings.selectedProfileId || profiles[0]?.id || ""
+  );
+  const [triggerInput, setTriggerInput] = useState("");
+  const [pauseInput, setPauseInput] = useState("");
+  const [failoverPickId, setFailoverPickId] = useState("");
+
+  const currentNetworkName =
+    activeNetwork?.networkName ?? status?.currentNetworkName ?? null;
+  const availableFailoverProfiles = localizedProfiles.filter(
+    (p) => !settings.failoverProfileIds.includes(p.id)
+  );
+
+  const handleAddNetworkRule = () => {
+    const cleanName = netRuleName.trim();
+    if (!cleanName) return;
+    const targetPid =
+      netRuleAction === "stop"
+        ? null
+        : netRuleProfileId || settings.selectedProfileId || profiles[0]?.id || null;
+    const newRule: NetworkProfileRule = {
+      id: `net_${Date.now()}`,
+      networkName: cleanName,
+      action: netRuleAction,
+      profileId: targetPid,
+    };
+    const filtered = settings.networkRules.filter(
+      (r) => r.networkName.toLowerCase() !== cleanName.toLowerCase()
+    );
+    onUpdateSettings({
+      ...settings,
+      networkRulesEnabled: true,
+      networkRules: [...filtered, newRule],
+    });
+    setNetRuleName("");
+  };
+
+  const handleRemoveNetworkRule = (id: string) => {
+    onUpdateSettings({
+      ...settings,
+      networkRules: settings.networkRules.filter((r) => r.id !== id),
+    });
+  };
+
+  const handleToggleProcessChip = (
+    listKey: "triggerProcesses" | "pauseProcesses",
+    procName: string
+  ) => {
+    const current = settings[listKey];
+    const exists = current.includes(procName);
+    const next = exists
+      ? current.filter((p) => p !== procName)
+      : [...current, procName].sort();
+    onUpdateSettings({
+      ...settings,
+      [listKey]: next,
+    });
+  };
+
+  const handleAddCustomProcess = (
+    listKey: "triggerProcesses" | "pauseProcesses",
+    raw: string,
+    clearFn: () => void
+  ) => {
+    const cleaned = cleanProcessName(raw);
+    if (!cleaned) return;
+    if (!settings[listKey].includes(cleaned)) {
+      onUpdateSettings({
+        ...settings,
+        [listKey]: [...settings[listKey], cleaned].sort(),
+      });
+    }
+    clearFn();
+  };
+
+  const handleAddFailoverProfile = () => {
+    const pid = failoverPickId || availableFailoverProfiles[0]?.id;
+    if (!pid || settings.failoverProfileIds.includes(pid)) return;
+    onUpdateSettings({
+      ...settings,
+      failoverProfileIds: [...settings.failoverProfileIds, pid],
+    });
+    setFailoverPickId("");
+  };
+
+  const handleMoveFailoverProfile = (index: number, delta: -1 | 1) => {
+    const nextIndex = index + delta;
+    if (nextIndex < 0 || nextIndex >= settings.failoverProfileIds.length) {
+      return;
+    }
+    const copy = [...settings.failoverProfileIds];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIndex, 0, moved);
+    onUpdateSettings({
+      ...settings,
+      failoverProfileIds: copy,
+    });
+  };
+
+  const handleRemoveFailoverProfile = (pid: string) => {
+    onUpdateSettings({
+      ...settings,
+      failoverProfileIds: settings.failoverProfileIds.filter((x) => x !== pid),
+    });
+  };
 
   const SETTINGS_TABS: Array<{
     id: SettingsSubTab;
@@ -918,6 +1079,626 @@ export function SettingsView({
                 )}
               </div>
             )}
+          </section>
+
+          {/* v1.0.8 Card 1: Wi-Fi / Per-Network Profile Rules */}
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Wifi className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  {tr(
+                    "Wi-Fi / Ağ Bazlı Otomatik Profil Kuralları",
+                    "Wi-Fi / Per-Network Automatic Profile Rules"
+                  )}
+                </h3>
+              </div>
+              <ToggleSwitch
+                checked={settings.networkRulesEnabled}
+                onChange={(networkRulesEnabled) =>
+                  onUpdateSettings({ ...settings, networkRulesEnabled })
+                }
+              />
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {tr(
+                  "Bağlandığınız Wi-Fi (SSID) veya Ethernet ağı adına göre otomatik olarak seçili profile geçer ya da korumayı durdurur. `iPhone*` veya `*Misafir*` gibi joker desenler desteklenir.",
+                  "Automatically switches to a specific profile or stops protection based on your active Wi-Fi SSID or Ethernet network name. Wildcards like `iPhone*` or `*Guest*` are supported."
+                )}
+              </p>
+
+              {/* Current Network Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] text-zinc-500">
+                    {tr("Mevcut Ağ:", "Current Network:")}
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-zinc-950 dark:text-white truncate">
+                    {currentNetworkName || tr("Algılanamadı", "Not detected")}
+                  </span>
+                  {activeNetwork && activeNetwork.connectionType !== "unknown" && (
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300">
+                      {activeNetwork.connectionType === "wifi" ? "Wi-Fi" : "Ethernet"}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onRefreshNetwork}
+                    disabled={refreshingNetwork}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3 h-3 ${refreshingNetwork ? "animate-spin" : ""}`}
+                    />
+                    {tr("Yenile", "Refresh")}
+                  </button>
+                  {currentNetworkName && (
+                    <button
+                      type="button"
+                      onClick={() => setNetRuleName(currentNetworkName)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-950 text-white dark:bg-white dark:text-black text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      {tr("Bu Ağı Kullan", "Use This Network")}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Rule Builder */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  value={netRuleName}
+                  onChange={(e) => setNetRuleName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddNetworkRule();
+                    }
+                  }}
+                  placeholder={tr("Ağ adı (ör. Ev-WiFi, iPhone*)", "Network name (e.g. Home-WiFi, iPhone*)")}
+                  className="sm:col-span-5 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+                <select
+                  value={netRuleAction}
+                  onChange={(e) =>
+                    setNetRuleAction(e.target.value as "profile" | "stop")
+                  }
+                  className="sm:col-span-3 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
+                >
+                  <option value="profile">
+                    {tr("Profili Başlat", "Switch Profile")}
+                  </option>
+                  <option value="stop">
+                    {tr("Korumayı Durdur", "Stop Protection")}
+                  </option>
+                </select>
+                {netRuleAction === "profile" ? (
+                  <select
+                    value={netRuleProfileId}
+                    onChange={(e) => setNetRuleProfileId(e.target.value)}
+                    className="sm:col-span-3 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
+                  >
+                    {localizedProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="sm:col-span-3 flex items-center px-3 rounded-xl bg-zinc-50/70 dark:bg-black/40 border border-dashed border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500">
+                    {tr("Anlık Mod durur", "Stops Instant Mode")}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAddNetworkRule}
+                  disabled={!netRuleName.trim()}
+                  className="sm:col-span-1 inline-flex items-center justify-center rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold py-2 cursor-pointer disabled:opacity-40"
+                  title={tr("Kural Ekle", "Add Rule")}
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Saved Rules List */}
+              {settings.networkRules.length > 0 ? (
+                <div className="space-y-1.5">
+                  {settings.networkRules.map((rule) => {
+                    const prof = localizedProfiles.find(
+                      (p) => p.id === rule.profileId
+                    );
+                    return (
+                      <div
+                        key={rule.id}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Wifi className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                          <span className="font-mono font-semibold text-zinc-950 dark:text-white truncate">
+                            {rule.networkName}
+                          </span>
+                          <span className="text-zinc-400">→</span>
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 truncate">
+                            {rule.action === "stop"
+                              ? tr("Korumayı Durdur", "Stop Protection")
+                              : prof?.shortLabel || rule.profileId}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveNetworkRule(rule.id)}
+                          className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer shrink-0"
+                          title={tr("Kuralı sil", "Delete rule")}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-500">
+                  {tr(
+                    "Henüz ağ kuralı eklenmedi. Örneğin okul veya iş ağı için 'Korumayı Durdur', ev Wi-Fi ağı için çalışan profilinizi tanımlayabilirsiniz.",
+                    "No network rules yet. For example, set 'Stop Protection' on office/school Wi-Fi and assign your best profile to home Wi-Fi."
+                  )}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* v1.0.8 Card 2: Process Watcher & Anti-Cheat Protection */}
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Cpu className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  {tr(
+                    "Uygulama Algılayıcı (Process Watcher & Anti-Cheat)",
+                    "Process Watcher (Auto-Trigger & Anti-Cheat Protection)"
+                  )}
+                </h3>
+                {status?.pausedByProcess && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-950 text-white dark:bg-white dark:text-black">
+                    {tr("Duraklatıldı:", "Paused:")} {status.pausedByProcess}
+                  </span>
+                )}
+                {!status?.pausedByProcess && status?.triggeredByProcess && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100">
+                    {tr("Tetiklendi:", "Triggered:")} {status.triggeredByProcess}
+                  </span>
+                )}
+              </div>
+              <ToggleSwitch
+                checked={settings.processWatcherEnabled}
+                onChange={(processWatcherEnabled) =>
+                  onUpdateSettings({ ...settings, processWatcherEnabled })
+                }
+              />
+            </div>
+
+            <div className="p-5 space-y-5">
+              {/* Sub-block 1: Auto-Trigger Apps */}
+              <div className="space-y-2.5">
+                <div>
+                  <h4 className="text-xs font-semibold text-zinc-950 dark:text-white">
+                    {tr(
+                      "Otomatik Başlatma Uygulamaları",
+                      "Auto-Start Trigger Processes"
+                    )}
+                  </h4>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {tr(
+                      "Aşağıdaki uygulamalardan biri açıldığında peepDPI seçili profille otomatik olarak bağlanır.",
+                      "Automatically starts peepDPI with your selected profile whenever any of these apps launch."
+                    )}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {TRIGGER_PROCESS_PRESETS.map((proc) => {
+                    const active = settings.triggerProcesses.includes(proc);
+                    return (
+                      <button
+                        key={proc}
+                        type="button"
+                        onClick={() =>
+                          handleToggleProcessChip("triggerProcesses", proc)
+                        }
+                        className={`inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                          active
+                            ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                            : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-400"
+                        }`}
+                      >
+                        {active ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Plus className="w-3 h-3" />
+                        )}
+                        {proc}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={triggerInput}
+                    onChange={(e) => setTriggerInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCustomProcess("triggerProcesses", triggerInput, () =>
+                          setTriggerInput("")
+                        );
+                      }
+                    }}
+                    placeholder={tr(
+                      "Özel işlem adı ekle (ör. spotify.exe)",
+                      "Add custom process (e.g. spotify.exe)"
+                    )}
+                    className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddCustomProcess("triggerProcesses", triggerInput, () =>
+                        setTriggerInput("")
+                      )
+                    }
+                    disabled={!triggerInput.trim()}
+                    className="px-3.5 py-1.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {tr("Ekle", "Add")}
+                  </button>
+                </div>
+
+                {settings.triggerProcesses.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {settings.triggerProcesses.map((proc) => (
+                      <span
+                        key={proc}
+                        className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+                      >
+                        {proc}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleProcessChip("triggerProcesses", proc)
+                          }
+                          className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <label className="flex items-center justify-between gap-3 pt-2 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                      {tr(
+                        "Tetikleyici uygulamalar kapanınca bağlantıyı otomatik durdur",
+                        "Auto-stop connection when trigger apps close"
+                      )}
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={settings.triggerAutoStop}
+                    onChange={(triggerAutoStop) =>
+                      onUpdateSettings({ ...settings, triggerAutoStop })
+                    }
+                  />
+                </label>
+              </div>
+
+              {/* Sub-block 2: Game / Anti-Cheat Protection */}
+              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h4 className="text-xs font-semibold text-zinc-950 dark:text-white flex items-center gap-1.5">
+                      <Gamepad2 className="w-3.5 h-3.5" />
+                      {tr(
+                        "Oyun & Anti-Cheat Uyumluluk Koruması",
+                        "Game & Anti-Cheat Protection"
+                      )}
+                    </h4>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {tr(
+                        "Vanguard, FACEIT gibi anti-cheat veya rekabetçi oyunlar çalışırken WinDivert çakışmasını ve ping dalgalanmasını önler; oyun kapanınca otomatik geri döner.",
+                        "Prevents WinDivert conflicts and latency spikes while Vanguard, FACEIT, or competitive games run; resumes automatically after closing."
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ ...settings, pauseAction: "stop" })
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        settings.pauseAction === "stop"
+                          ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                          : "text-zinc-600 dark:text-zinc-400"
+                      }`}
+                    >
+                      {tr("Geçici Durdur", "Pause Mode")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          pauseAction: "blacklist",
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        settings.pauseAction === "blacklist"
+                          ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                          : "text-zinc-600 dark:text-zinc-400"
+                      }`}
+                    >
+                      {tr("Sadece Blacklist", "Blacklist Only")}
+                    </button>
+                  </div>
+                </div>
+
+                {settings.pauseAction === "blacklist" &&
+                  settings.blacklistDomains.length === 0 && (
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
+                      {tr(
+                        "Not: Domain listeniz şu an boş olduğu için oyun algılandığında güvenli olarak geçici durdurma uygulanır. Profiller → Blacklist sekmesinden domain ekleyebilirsiniz.",
+                        "Note: Your Blacklist is currently empty, so peepDPI will safely fall back to pausing until you add domains under Profiles → Blacklist."
+                      )}
+                    </p>
+                  )}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PAUSE_PROCESS_PRESETS.map((proc) => {
+                    const active = settings.pauseProcesses.includes(proc);
+                    return (
+                      <button
+                        key={proc}
+                        type="button"
+                        onClick={() =>
+                          handleToggleProcessChip("pauseProcesses", proc)
+                        }
+                        className={`inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                          active
+                            ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                            : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-400"
+                        }`}
+                      >
+                        {active ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Plus className="w-3 h-3" />
+                        )}
+                        {proc}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={pauseInput}
+                    onChange={(e) => setPauseInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCustomProcess("pauseProcesses", pauseInput, () =>
+                          setPauseInput("")
+                        );
+                      }
+                    }}
+                    placeholder={tr(
+                      "Duraklatılacak oyun/anti-cheat ekle (ör. cs2.exe)",
+                      "Add game/anti-cheat process (e.g. cs2.exe)"
+                    )}
+                    className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddCustomProcess("pauseProcesses", pauseInput, () =>
+                        setPauseInput("")
+                      )
+                    }
+                    disabled={!pauseInput.trim()}
+                    className="px-3.5 py-1.5 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    {tr("Ekle", "Add")}
+                  </button>
+                </div>
+
+                {settings.pauseProcesses.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {settings.pauseProcesses.map((proc) => (
+                      <span
+                        key={proc}
+                        className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+                      >
+                        {proc}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleProcessChip("pauseProcesses", proc)
+                          }
+                          className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* v1.0.8 Card 3: Smart Profile Failover */}
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Repeat className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  {tr(
+                    "Akıllı Yedek Profil (Smart Failover)",
+                    "Smart Profile Failover"
+                  )}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onRunManualFailover}
+                  disabled={failoverBusy || !status?.isAdmin || Boolean(status?.testing)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
+                >
+                  {failoverBusy ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Repeat className="w-3 h-3" />
+                  )}
+                  {tr("Şimdi Yedek Profile Geç", "Run Failover Now")}
+                </button>
+                <ToggleSwitch
+                  checked={settings.failoverEnabled}
+                  onChange={(failoverEnabled) =>
+                    onUpdateSettings({ ...settings, failoverEnabled })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xl">
+                  {tr(
+                    `Bağlıyken hedef adresi (${settings.testUrl || "https://discord.com"}) periyodik olarak yoklar; 2 ardışık deneme başarısız olursa aşağıdaki sıradaki çalışan ilk yedek profile otomatik geçer.`,
+                    `Periodically checks ${settings.testUrl || "https://discord.com"} while connected; after 2 consecutive failures, automatically switches to the first working backup profile below.`
+                  )}
+                </p>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-zinc-500">
+                    {tr("Kontrol Aralığı:", "Check Interval:")}
+                  </span>
+                  <select
+                    value={settings.failoverIntervalMinutes}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        failoverIntervalMinutes: Number(e.target.value) || 5,
+                      })
+                    }
+                    className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                  >
+                    {FAILOVER_INTERVAL_OPTIONS.map((mins) => (
+                      <option key={mins} value={mins}>
+                        {mins} {tr("dk", "min")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Add Profile to Chain */}
+              {availableFailoverProfiles.length > 0 && (
+                <div className="flex gap-2">
+                  <select
+                    value={failoverPickId || availableFailoverProfiles[0]?.id || ""}
+                    onChange={(e) => setFailoverPickId(e.target.value)}
+                    className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                  >
+                    {availableFailoverProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddFailoverProfile}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {tr("Zincire Ekle", "Add to Chain")}
+                  </button>
+                </div>
+              )}
+
+              {/* Ordered Fallback Chain */}
+              {settings.failoverProfileIds.length > 0 ? (
+                <div className="space-y-1.5">
+                  {settings.failoverProfileIds.map((pid, idx) => {
+                    const prof = localizedProfiles.find((p) => p.id === pid);
+                    return (
+                      <div
+                        key={pid}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-5 h-5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            {prof?.name || pid}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveFailoverProfile(idx, -1)}
+                            className="p-1 rounded-md text-zinc-500 hover:text-zinc-950 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                            title={tr("Yukarı taşı", "Move up")}
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === settings.failoverProfileIds.length - 1}
+                            onClick={() => handleMoveFailoverProfile(idx, 1)}
+                            className="p-1 rounded-md text-zinc-500 hover:text-zinc-950 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                            title={tr("Aşağı taşı", "Move down")}
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFailoverProfile(pid)}
+                            className="p-1 rounded-md text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                            title={tr("Kaldır", "Remove")}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-500">
+                  {tr(
+                    "Yedek profil zinciri boş. Otomatik failover için en az 2 profil eklemeniz önerilir (manuel tetikleme tüm hazır profilleri dener).",
+                    "Failover chain is empty. Add at least 2 backup profiles for automatic failover (manual failover tries all built-in profiles)."
+                  )}
+                </p>
+              )}
+            </div>
           </section>
         </div>
       )}

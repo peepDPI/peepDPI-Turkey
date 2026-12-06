@@ -7,6 +7,7 @@ import { BugReportView } from "./components/BugReportView";
 import { ChangelogView } from "./components/ChangelogView";
 import { DashboardView } from "./components/DashboardView";
 import { DiagnosticsLogsView } from "./components/DiagnosticsLogsView";
+import { MiniWidgetView } from "./components/MiniWidgetView";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ProfilesView } from "./components/ProfilesView";
 import { SettingsView } from "./components/SettingsView";
@@ -21,12 +22,14 @@ import {
   resolveLanguage,
 } from "./i18n";
 import type {
+  ActiveNetworkInfo,
   AppSettings,
   AppStatus,
   ConnectionProbeResult,
   CustomProfile,
   DefenderExclusionStatus,
   DiagnosticsReport,
+  DiscordRepairReport,
   DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
@@ -74,6 +77,18 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifyOnWatchdog: true,
   notifyOnDisconnect: true,
   notifyOnUpdate: true,
+  networkRulesEnabled: false,
+  networkRules: [],
+  processWatcherEnabled: false,
+  triggerProcesses: [],
+  triggerAutoStop: false,
+  pauseProcesses: [],
+  pauseAction: "stop",
+  failoverEnabled: false,
+  failoverProfileIds: [],
+  failoverIntervalMinutes: 5,
+  blacklistRemoteUrl: "",
+  miniModeAlwaysOnTop: true,
 };
 
 interface Toast {
@@ -130,6 +145,30 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
         : true,
     notifyOnUpdate:
       typeof raw.notifyOnUpdate === "boolean" ? raw.notifyOnUpdate : true,
+    networkRulesEnabled: Boolean(raw.networkRulesEnabled),
+    networkRules: Array.isArray(raw.networkRules) ? raw.networkRules : [],
+    processWatcherEnabled: Boolean(raw.processWatcherEnabled),
+    triggerProcesses: Array.isArray(raw.triggerProcesses)
+      ? raw.triggerProcesses
+      : [],
+    triggerAutoStop: Boolean(raw.triggerAutoStop),
+    pauseProcesses: Array.isArray(raw.pauseProcesses) ? raw.pauseProcesses : [],
+    pauseAction: raw.pauseAction === "blacklist" ? "blacklist" : "stop",
+    failoverEnabled: Boolean(raw.failoverEnabled),
+    failoverProfileIds: Array.isArray(raw.failoverProfileIds)
+      ? raw.failoverProfileIds
+      : [],
+    failoverIntervalMinutes:
+      typeof raw.failoverIntervalMinutes === "number" &&
+      raw.failoverIntervalMinutes >= 1
+        ? Math.min(120, Math.round(raw.failoverIntervalMinutes))
+        : 5,
+    blacklistRemoteUrl:
+      typeof raw.blacklistRemoteUrl === "string" ? raw.blacklistRemoteUrl : "",
+    miniModeAlwaysOnTop:
+      typeof raw.miniModeAlwaysOnTop === "boolean"
+        ? raw.miniModeAlwaysOnTop
+        : true,
   };
 }
 
@@ -170,6 +209,17 @@ export default function App() {
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryReport, setRecoveryReport] =
     useState<EmergencyRecoveryReport | null>(null);
+
+  // v1.0.8 state
+  const [miniMode, setMiniMode] = useState(false);
+  const [activeNetwork, setActiveNetwork] = useState<ActiveNetworkInfo | null>(
+    null
+  );
+  const [refreshingNetwork, setRefreshingNetwork] = useState(false);
+  const [failoverBusy, setFailoverBusy] = useState(false);
+  const [discordRepairBusy, setDiscordRepairBusy] = useState(false);
+  const [discordRepairReport, setDiscordRepairReport] =
+    useState<DiscordRepairReport | null>(null);
 
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -240,8 +290,23 @@ export default function App() {
       const st = await api.getStatus();
       setStatus(st);
       setTesting(st.testing);
+      if (typeof st.miniMode === "boolean") {
+        setMiniMode(st.miniMode);
+      }
     } catch {
       // ignore transient refresh failure
+    }
+  }, []);
+
+  const refreshActiveNetwork = useCallback(async () => {
+    setRefreshingNetwork(true);
+    try {
+      const info = await api.getActiveNetwork();
+      setActiveNetwork(info);
+    } catch {
+      // ignore transient detection error
+    } finally {
+      setRefreshingNetwork(false);
     }
   }, []);
 
@@ -426,6 +491,7 @@ export default function App() {
       refreshDiagnostics();
       refreshAdapters();
       refreshReleases();
+      refreshActiveNetwork();
       if (autoCheck && !storeBuild) {
         handleCheckUpdates(true);
       }
@@ -436,6 +502,9 @@ export default function App() {
       unlistenStatus = await api.onStatusChanged((st) => {
         setStatus(st);
         setTesting(st.testing);
+        if (typeof st.miniMode === "boolean") {
+          setMiniMode(st.miniMode);
+        }
       });
       unlistenSettings = await api.onSettingsChanged((nextRaw) => {
         const merged = mergeSettings(nextRaw);
@@ -464,6 +533,7 @@ export default function App() {
     };
   }, [
     handleCheckUpdates,
+    refreshActiveNetwork,
     refreshAdapters,
     refreshDiagnostics,
     refreshProfiles,
@@ -1119,6 +1189,106 @@ export default function App() {
     setLogs([]);
   }, []);
 
+  const handleFetchRemoteBlacklist = useCallback(
+    async (url: string, mode: "merge" | "replace"): Promise<number> => {
+      const res = await api.fetchRemoteBlacklist(url);
+      const nextDomains =
+        mode === "replace"
+          ? res.domains
+          : Array.from(
+              new Set([...settings.blacklistDomains, ...res.domains])
+            ).sort();
+      const nextSettings: AppSettings = {
+        ...settings,
+        blacklistEnabled: true,
+        blacklistDomains: nextDomains,
+        blacklistRemoteUrl: res.url,
+      };
+      await handleUpdateSettings(nextSettings);
+      showToast(
+        "success",
+        tr(
+          `Uzak listeden ${res.fetchedCount} alan adı eşitlendi (Toplam: ${nextDomains.length}).`,
+          `Synced ${res.fetchedCount} domains from remote list (Total: ${nextDomains.length}).`
+        )
+      );
+      return res.fetchedCount;
+    },
+    [handleUpdateSettings, settings, showToast, tr]
+  );
+
+  const handleRunManualFailover = useCallback(async () => {
+    setFailoverBusy(true);
+    try {
+      const msg = await api.runManualFailover();
+      await refreshStatus();
+      showToast("success", localizeBackendMessage(msg, resolvedLang));
+    } catch (e) {
+      showToast("error", localizeBackendMessage(String(e), resolvedLang));
+    } finally {
+      setFailoverBusy(false);
+    }
+  }, [refreshStatus, resolvedLang, showToast]);
+
+  const handleRunDiscordRepair = useCallback(
+    async (autoFix: boolean) => {
+      setDiscordRepairBusy(true);
+      try {
+        const rep = await api.runDiscordRepair(autoFix);
+        setDiscordRepairReport(rep);
+        if (autoFix) {
+          await Promise.all([refreshStatus(), refreshDiagnostics()]);
+        }
+        showToast(
+          rep.repaired ? "success" : "error",
+          resolvedLang === "en" ? rep.recommendationEn : rep.recommendationTr
+        );
+      } catch (e) {
+        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+      } finally {
+        setDiscordRepairBusy(false);
+      }
+    },
+    [refreshDiagnostics, refreshStatus, resolvedLang, showToast]
+  );
+
+  const handleSetMiniMode = useCallback(
+    async (enabled: boolean) => {
+      try {
+        await api.setMiniMode(enabled, settings.miniModeAlwaysOnTop);
+        setMiniMode(enabled);
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [settings.miniModeAlwaysOnTop, showToast]
+  );
+
+  const handleToggleAlwaysOnTop = useCallback(async () => {
+    const nextPin = !settings.miniModeAlwaysOnTop;
+    try {
+      await api.setAlwaysOnTop(nextPin);
+      setSettings((prev) => ({ ...prev, miniModeAlwaysOnTop: nextPin }));
+    } catch (e) {
+      showToast("error", String(e));
+    }
+  }, [settings.miniModeAlwaysOnTop, showToast]);
+
+  const handleMiniSelectProfile = useCallback(
+    async (profileId: string) => {
+      const isConnected =
+        settings.runMode === "service"
+          ? Boolean(status?.service.running)
+          : Boolean(status?.instantRunning);
+      if (isConnected) {
+        await handleApplyAndConnect(profileId);
+      } else {
+        await handleUpdateSettings({ ...settings, selectedProfileId: profileId });
+      }
+    },
+    [handleApplyAndConnect, handleUpdateSettings, settings, status]
+  );
+
   const hasDiagWarning = useMemo(() => {
     if (!diagnostics) return false;
     return diagnostics.checks.some((c) => c.status !== "ok");
@@ -1138,6 +1308,23 @@ export default function App() {
     return found ? localizeProfile(found, resolvedLang).shortLabel : undefined;
   }, [profiles, resolvedLang, settings.selectedProfileId, status?.activeProfileId]);
 
+  if (miniMode) {
+    return (
+      <LanguageProvider lang={resolvedLang}>
+        <MiniWidgetView
+          status={status}
+          settings={settings}
+          profiles={profiles}
+          busy={busy}
+          onConnectToggle={handleToggleConnect}
+          onSelectProfile={handleMiniSelectProfile}
+          onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
+          onExitMiniMode={() => handleSetMiniMode(false)}
+        />
+      </LanguageProvider>
+    );
+  }
+
   return (
     <LanguageProvider lang={resolvedLang}>
     <div className="h-screen w-screen flex flex-col bg-[#f6f6f7] dark:bg-[#050505] text-zinc-950 dark:text-zinc-100 overflow-hidden transition-colors border border-zinc-200 dark:border-zinc-800/80">
@@ -1147,6 +1334,7 @@ export default function App() {
         onQuickToggleLanguage={(language) =>
           handleUpdateSettings({ ...settings, language })
         }
+        onEnterMiniMode={() => handleSetMiniMode(true)}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -1256,6 +1444,7 @@ export default function App() {
               onSaveCustomProfile={handleSaveCustomProfile}
               onDeleteCustomProfile={handleDeleteCustomProfile}
               onApplyAndConnect={handleApplyAndConnect}
+              onFetchRemoteBlacklist={handleFetchRemoteBlacklist}
             />
           )}
 
@@ -1308,6 +1497,8 @@ export default function App() {
               defenderBusy={defenderBusy}
               recoveryBusy={recoveryBusy}
               recoveryReport={recoveryReport}
+              discordRepairBusy={discordRepairBusy}
+              discordRepairReport={discordRepairReport}
               logs={logs}
               onRunDiagnostics={refreshDiagnostics}
               onClearLogs={handleClearLogs}
@@ -1315,6 +1506,7 @@ export default function App() {
               onCleanWinDivert={handleRemoveService}
               onToggleDefenderExclusion={handleToggleDefenderExclusion}
               onRunEmergencyRecovery={handleRunEmergencyRecovery}
+              onRunDiscordRepair={handleRunDiscordRepair}
               onOpenBugReport={() => setActiveTab("bug-report")}
             />
           )}
@@ -1347,6 +1539,10 @@ export default function App() {
             <SettingsView
               settings={settings}
               status={status}
+              profiles={profiles}
+              activeNetwork={activeNetwork}
+              refreshingNetwork={refreshingNetwork}
+              failoverBusy={failoverBusy}
               updateCheck={updateCheck}
               checkingUpdate={checkingUpdate}
               downloadingUpdate={downloadingUpdate}
@@ -1363,6 +1559,8 @@ export default function App() {
               onExportSettings={handleExportSettings}
               onImportSettings={handleImportSettings}
               onResetSettings={handleResetSettings}
+              onRefreshNetwork={refreshActiveNetwork}
+              onRunManualFailover={handleRunManualFailover}
             />
           )}
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Globe, Minus, Square, X } from "lucide-react";
+import { Copy, Globe, Minimize2, Minus, Square, X } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
 import { APP_VERSION } from "../changelog";
 import { useI18n } from "../i18n";
@@ -10,12 +10,14 @@ interface TitlebarProps {
   status: AppStatus | null;
   activeProfileLabel?: string;
   onQuickToggleLanguage?: (next: LanguageMode) => void;
+  onEnterMiniMode?: () => void;
 }
 
 export function Titlebar({
   status,
   activeProfileLabel,
   onQuickToggleLanguage,
+  onEnterMiniMode,
 }: TitlebarProps) {
   const { lang, tr } = useI18n();
   const [maximized, setMaximized] = useState(false);
@@ -111,8 +113,19 @@ export function Titlebar({
         </span>
       </div>
 
-      {/* Right: Quick Language Switch & Window Controls */}
+      {/* Right: Quick Controls & Window Controls */}
       <div className="flex items-center gap-0.5">
+        {onEnterMiniMode && (
+          <button
+            type="button"
+            onClick={onEnterMiniMode}
+            title={tr("Mini-Widget Modu", "Mini-Widget Mode")}
+            className="h-6 px-2 rounded-md inline-flex items-center gap-1 text-[10px] font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <Minimize2 className="w-3 h-3" />
+            <span className="hidden sm:inline">{tr("Mini", "Mini")}</span>
+          </button>
+        )}
         {onQuickToggleLanguage && (
           <button
             type="button"

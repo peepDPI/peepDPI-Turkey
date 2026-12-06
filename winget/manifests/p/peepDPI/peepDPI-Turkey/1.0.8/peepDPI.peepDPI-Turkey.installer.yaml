@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: peepDPI.peepDPI-Turkey
+PackageVersion: 1.0.8
+InstallerLocale: tr-TR
+Platform:
+  - Windows.Desktop
+MinimumOSVersion: 10.0.17763.0
+InstallerType: nullsoft
+Scope: machine
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+UpgradeBehavior: install
+ElevationRequirement: elevationRequired
+ReleaseDate: 2026-12-06
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/peepDPI/peepDPI-Turkey/releases/download/v1.0.8/peepDPI_1.0.8_x64-setup.exe
+    InstallerSha256: 95971F6F5BCA61ED4323F8625AD388CE989510E75BD03151BA03A2551D9277D1
+ManifestType: installer
+ManifestVersion: 1.6.0

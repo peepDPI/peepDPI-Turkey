@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  ActiveNetworkInfo,
   AppSettings,
   AppStatus,
   BugReportBuildResult,
@@ -11,6 +12,7 @@ import type {
   CustomProfile,
   DefenderExclusionStatus,
   DiagnosticsReport,
+  DiscordRepairReport,
   DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
@@ -21,6 +23,7 @@ import type {
   NetworkAdapterInfo,
   Profile,
   ProfileTestResult,
+  RemoteBlacklistResult,
   UpdateCheckResult,
   UpdateDownloadProgress,
 } from "./types";
@@ -135,6 +138,20 @@ export const api = {
     invoke<BugReportBuildResult>("prepare_bug_report", { submission }),
   openBugReportIssue: (submission: BugReportSubmission) =>
     invoke<BugReportBuildResult>("open_bug_report_issue", { submission }),
+
+  getActiveNetwork: () => invoke<ActiveNetworkInfo>("get_active_network"),
+  fetchRemoteBlacklist: (url: string) =>
+    invoke<RemoteBlacklistResult>("fetch_remote_blacklist", { url }),
+  runManualFailover: () => invoke<string>("run_manual_failover"),
+  runDiscordRepair: (autoFix: boolean) =>
+    invoke<DiscordRepairReport>("run_discord_repair", { autoFix }),
+  setMiniMode: (enabled: boolean, alwaysOnTop?: boolean) =>
+    invoke<boolean>("set_mini_mode", {
+      enabled,
+      alwaysOnTop: alwaysOnTop ?? null,
+    }),
+  setAlwaysOnTop: (enabled: boolean) =>
+    invoke<boolean>("set_always_on_top", { enabled }),
 
   onLogEntry: (cb: (entry: LogEntry) => void): Promise<UnlistenFn> =>
     listen<LogEntry>("log-entry", (e) => cb(e.payload)),
