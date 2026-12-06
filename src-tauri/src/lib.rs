@@ -276,7 +276,6 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         hotkey_registered: hk.registered,
         hotkey_shortcut: hk.shortcut,
         hotkey_error: hk.error,
-        is_store_build: cfg!(feature = "store"),
         edition: if cfg!(feature = "global") {
             "global".into()
         } else {
@@ -1810,23 +1809,6 @@ async fn check_for_updates(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<UpdateCheckResult, String> {
-    if cfg!(feature = "store") {
-        let current = format!("v{}", env!("CARGO_PKG_VERSION"));
-        return Ok(UpdateCheckResult {
-            current_version: current.clone(),
-            latest_version: current,
-            update_available: false,
-            release_name: "Microsoft Store Sürümü".into(),
-            release_notes: String::new(),
-            published_at: String::new(),
-            download_url: None,
-            asset_name: None,
-            asset_size: None,
-            checksum_url: None,
-            html_url: format!("{}/releases", updater::REPO_URL),
-        });
-    }
-
     let result = updater::check_for_updates().await?;
     if result.update_available {
         state.push_log(
@@ -1869,13 +1851,6 @@ async fn download_and_install_update(
     asset_name: String,
     checksum_url: Option<String>,
 ) -> Result<(), String> {
-    if cfg!(feature = "store") {
-        return Err(
-            "Microsoft Store sürümünde güncellemeler doğrudan Microsoft Store üzerinden yönetilir."
-                .into(),
-        );
-    }
-
     state.push_log(
         &app,
         "info",

@@ -12,7 +12,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [features]
 default = []
 custom-protocol = ["tauri/custom-protocol"]
-store = ["custom-protocol"]
 global = []
 
 [build-dependencies]

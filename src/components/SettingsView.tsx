@@ -507,9 +507,7 @@ export function SettingsView({
           const Icon = tab.icon;
           const active = subTab === tab.id;
           const showUpdateBadge =
-            tab.id === "updates" &&
-            !status?.isStoreBuild &&
-            Boolean(updateCheck?.updateAvailable);
+            tab.id === "updates" && Boolean(updateCheck?.updateAvailable);
 
           return (
             <button
@@ -1056,27 +1054,25 @@ export function SettingsView({
                   />
                 </label>
 
-                {!status?.isStoreBuild && (
-                  <label className="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
-                    <div>
-                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {tr("Yeni Güncelleme Bildirimleri", "New Release Notifications")}
-                      </div>
-                      <div className="text-[11px] text-zinc-500">
-                        {tr(
-                          "GitHub Releases üzerinde yeni bir peepDPI sürümü bulunduğunda bildirir.",
-                          "Notifies when a newer peepDPI release is published on GitHub Releases."
-                        )}
-                      </div>
+                <label className="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {tr("Yeni Güncelleme Bildirimleri", "New Release Notifications")}
                     </div>
-                    <ToggleSwitch
-                      checked={settings.notifyOnUpdate}
-                      onChange={(notifyOnUpdate) =>
-                        onUpdateSettings({ ...settings, notifyOnUpdate })
-                      }
-                    />
-                  </label>
-                )}
+                    <div className="text-[11px] text-zinc-500">
+                      {tr(
+                        "GitHub Releases üzerinde yeni bir peepDPI sürümü bulunduğunda bildirir.",
+                        "Notifies when a newer peepDPI release is published on GitHub Releases."
+                      )}
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={settings.notifyOnUpdate}
+                    onChange={(notifyOnUpdate) =>
+                      onUpdateSettings({ ...settings, notifyOnUpdate })
+                    }
+                  />
+                </label>
               </div>
             )}
           </section>
@@ -1953,60 +1949,43 @@ export function SettingsView({
       {/* TAB 4: Updates & About */}
       {subTab === "updates" && (
         <div className="space-y-4">
-          {status?.isStoreBuild ? (
-            <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 flex items-start gap-3 text-xs text-zinc-600 dark:text-zinc-400">
-              <RefreshCw className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" />
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="p-5 flex items-center justify-between gap-4">
               <div>
-                <div className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("Microsoft Store Sürümü", "Microsoft Store Edition")}
-                </div>
-                <p className="mt-0.5 leading-relaxed">
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    "Güncellemeler doğrudan Microsoft Store üzerinden otomatik olarak yönetilir; tüm profil, Blacklist ve uygulama ayarlarınız her güncellemede korunur.",
-                    "Updates are delivered automatically through the Microsoft Store; all profiles, Blacklist rules, and settings are preserved."
+                    "Açılışta Otomatik Güncelleme Kontrolü",
+                    "Auto-Check for Updates on Launch"
+                  )}
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {tr(
+                    "peepDPI açıldığında GitHub Releases üzerinden yeni sürüm olup olmadığını arka planda denetler.",
+                    "Checks GitHub Releases in the background on startup for newer versions."
                   )}
                 </p>
               </div>
-            </section>
-          ) : (
-            <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
-              <div className="p-5 flex items-center justify-between gap-4">
-                <div>
-                  <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                    {tr(
-                      "Açılışta Otomatik Güncelleme Kontrolü",
-                      "Auto-Check for Updates on Launch"
-                    )}
-                  </h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    {tr(
-                      "peepDPI açıldığında GitHub Releases üzerinden yeni sürüm olup olmadığını arka planda denetler.",
-                      "Checks GitHub Releases in the background on startup for newer versions."
-                    )}
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={settings.autoCheckUpdates}
-                  onChange={(autoCheckUpdates) =>
-                    onUpdateSettings({ ...settings, autoCheckUpdates })
-                  }
-                />
-              </div>
+              <ToggleSwitch
+                checked={settings.autoCheckUpdates}
+                onChange={(autoCheckUpdates) =>
+                  onUpdateSettings({ ...settings, autoCheckUpdates })
+                }
+              />
+            </div>
 
-              <div className="px-5 py-3.5 bg-zinc-50/70 dark:bg-black/50 flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 rounded-b-2xl">
-                <RefreshCw className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-zinc-950 dark:text-white">
-                    {tr("Otomatik Güncelleme:", "Automatic Updates:")}
-                  </strong>{" "}
-                  {tr(
-                    "Yeni sürüm kurulduğunda tüm profil ve ayarlarınız korunarak sessizce güncellenir ve uygulama otomatik olarak yeniden başlatılır.",
-                    "New versions verify SHA-256 checksums, preserve all your settings and profiles, and restart automatically."
-                  )}
-                </span>
-              </div>
-            </section>
-          )}
+            <div className="px-5 py-3.5 bg-zinc-50/70 dark:bg-black/50 flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 rounded-b-2xl">
+              <RefreshCw className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-zinc-950 dark:text-white">
+                  {tr("Otomatik Güncelleme:", "Automatic Updates:")}
+                </strong>{" "}
+                {tr(
+                  "Yeni sürüm kurulduğunda tüm profil ve ayarlarınız korunarak sessizce güncellenir ve uygulama otomatik olarak yeniden başlatılır.",
+                  "New versions verify SHA-256 checksums, preserve all your settings and profiles, and restart automatically."
+                )}
+              </span>
+            </div>
+          </section>
 
           {/* About & Live Update Action Card */}
           <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
@@ -2041,20 +2020,18 @@ export function SettingsView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {!status?.isStoreBuild && (
-                  <button
-                    onClick={onCheckUpdates}
-                    disabled={checkingUpdate || downloadingUpdate}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {checkingUpdate ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    {tr("Güncelleme Denetle", "Check for Updates")}
-                  </button>
-                )}
+                <button
+                  onClick={onCheckUpdates}
+                  disabled={checkingUpdate || downloadingUpdate}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {checkingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  {tr("Güncelleme Denetle", "Check for Updates")}
+                </button>
                 <button
                   onClick={() => onNavigate("changelog")}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
@@ -2081,7 +2058,7 @@ export function SettingsView({
               </div>
             </div>
 
-            {!status?.isStoreBuild && updateCheck?.updateAvailable && (
+            {updateCheck?.updateAvailable && (
               <div className="rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-semibold">

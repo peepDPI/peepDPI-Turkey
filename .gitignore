@@ -11,8 +11,12 @@ dist-ssr/
 src-tauri/target/
 src-tauri/gen/schemas/
 
-# Release staging artifacts
+# Release staging & local publishing folders
 release-dist/
+website/
+microsoft-store/
+winget/
+wiki/
 
 # Logs & OS files
 *.log

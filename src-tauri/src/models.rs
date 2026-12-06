@@ -284,8 +284,6 @@ pub struct AppStatus {
     pub hotkey_shortcut: String,
     pub hotkey_error: Option<String>,
     #[serde(default)]
-    pub is_store_build: bool,
-    #[serde(default)]
     pub edition: String, // "turkey" | "global"
     #[serde(default)]
     pub current_network_name: Option<String>,

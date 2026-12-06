@@ -454,7 +454,6 @@ export default function App() {
 
     (async () => {
       let autoCheck = true;
-      let storeBuild = false;
       try {
         const [pList, dList, savedSettings, st, initialLogs] =
           await Promise.all([
@@ -469,7 +468,6 @@ export default function App() {
         const merged = mergeSettings(savedSettings);
         setSettings(merged);
         autoCheck = merged.autoCheckUpdates;
-        storeBuild = Boolean(st.isStoreBuild);
         if (!merged.onboardingCompleted) {
           setShowOnboarding(true);
         }
@@ -492,7 +490,7 @@ export default function App() {
       refreshAdapters();
       refreshReleases();
       refreshActiveNetwork();
-      if (autoCheck && !storeBuild) {
+      if (autoCheck) {
         handleCheckUpdates(true);
       }
 
@@ -1294,8 +1292,7 @@ export default function App() {
     return diagnostics.checks.some((c) => c.status !== "ok");
   }, [diagnostics]);
 
-  const updateAvailable =
-    !status?.isStoreBuild && Boolean(updateCheck?.updateAvailable);
+  const updateAvailable = Boolean(updateCheck?.updateAvailable);
 
   const localizedDohStatus = useMemo(
     () => localizeDohStatus(dohStatus, resolvedLang),
@@ -1520,7 +1517,6 @@ export default function App() {
               checkingUpdate={checkingUpdate}
               downloadingUpdate={downloadingUpdate}
               downloadProgress={downloadProgress}
-              isStoreBuild={Boolean(status?.isStoreBuild)}
               onRefreshReleases={refreshReleases}
               onCheckUpdates={() => handleCheckUpdates(false)}
               onInstallUpdate={handleInstallUpdate}

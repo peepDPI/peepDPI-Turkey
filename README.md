@@ -99,7 +99,6 @@ Resmi kurulum dosyalarını **yalnızca** GitHub Releases sayfasından indirin:
 
 - **Kurulum Paketi (Önerilen):** `peepDPI_x.x.x_x64-setup.exe` — Türkçe kurulum sihirbazıyla `Program Files` altına kurar.
 - **Taşınabilir Sürüm (Portable):** `peepDPI_x.x.x_x64_portable.zip` — Kurulum yapmadan klasöre çıkarıp `peepdpi.exe` dosyasını çalıştırabilirsiniz.
-- **Microsoft Store & WinGet Altyapısı:** `--features store` MSIX derleme paketi ([microsoft-store/](./microsoft-store/PARTNER-CENTER-REHBERI.md)) ve WinGet manifestleri ([winget/](./winget/)) depoya dahildir.
 - **Bütünlük Doğrulama:** Her sürümle birlikte `SHA256SUMS.txt` yayımlanır.
 
 > **Yönetici Yetkisi (UAC):** WinDivert çekirdek sürücüsü ve Windows servis yönetimi nedeniyle uygulama Yönetici yetkisi gerektirir.

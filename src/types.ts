@@ -132,7 +132,6 @@ export interface AppStatus {
   hotkeyRegistered: boolean;
   hotkeyShortcut: string;
   hotkeyError: string | null;
-  isStoreBuild?: boolean;
   edition?: "turkey" | "global";
   currentNetworkName?: string | null;
   pausedByProcess?: string | null;
