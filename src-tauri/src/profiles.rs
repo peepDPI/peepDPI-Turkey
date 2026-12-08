@@ -503,6 +503,13 @@ pub fn load_settings() -> AppSettings {
             if !content.contains("onboardingCompleted") {
                 parsed.onboarding_completed = true;
             }
+            if !content.contains("closeBehavior") {
+                parsed.close_behavior = if parsed.minimize_to_tray {
+                    "tray".into()
+                } else {
+                    "exit".into()
+                };
+            }
             return parsed;
         }
     }

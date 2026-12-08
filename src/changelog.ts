@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.8";
+export const APP_VERSION = "1.0.9";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -9,6 +9,33 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.9",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.0.9 — Single-Instance Lock, Browser QUIC & Voice RTC Optimizer, Live Health Graph & Rich Blacklist"
+      : "peepDPI v1.0.9 — Tek Örnek Kilidi, Tarayıcı QUIC & Discord Ses Teşhisi, Canlı Sağlık Grafiği & Gelişmiş Blacklist",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### Fixes & Highlights",
+          "- **Native Single-Instance Lock & Ghost Tray Fix:** Launching peepDPI again while minimized to the system tray no longer spawns duplicate copies or stacks multiple tray icons — it instantly wakes and focuses the running window and cleans up the tray icon on exit.",
+          "- **Rich System Tray & Close Behavior (`Tray / Ask / Exit`):** Left-clicking the tray icon now toggles show/hide; the tray menu gains Mini-Widget toggle, Quick Connectivity Probe, and live network name. Choose between Minimize to Tray, Always Ask, or Exit on close.",
+          "- **Discord Voice (RTC) Diagnostics & Browser QUIC (HTTP/3) Policy Manager:** 4-point Voice/RTC check (Voice Gateway, Media, EU Voice DNS, and real RFC 5389 UDP STUN probe) plus 1-click reversible `QuicAllowed = 0` policy management for Chrome, Edge, Brave, Opera, and Vivaldi.",
+          "- **Live Connection Health Monitor & Monochrome Ping Sparkline:** Real-time latency sparkline on the Dashboard showing last ping, average latency, uptime rate, drop counter, and daily protection time.",
+          "- **Upgraded Blacklist:** 5 new ready-made domain packs (Steam & Epic, YouTube & Twitch, Spotify, Telegram, Reddit), instant domain search filter, 1-click per-domain connectivity test, and scheduled automatic remote list refresh (Daily / Weekly).",
+        ].join("\n")
+      : [
+          "### Düzeltmeler & Yenilikler",
+          "- **Tek Örnek Kilidi (Single-Instance) & Sistem Tepsisi Çoğalma Düzeltmesi:** Uygulama sistem tepsisindeyken kısayoldan tekrar açıldığında artık 2., 3., 4. kopya açılmaz ve tepsi ikonu birikmez; mevcut çalışan pencere anında öne getirilir ve çıkışta hayalet ikon temizlenir.",
+          "- **Zengin Sistem Tepsisi & Kapanış Davranışı (`Tepsi / Her Zaman Sor / Kapat`):** Tepsi ikonuna sol tık pencereyi açıp gizler; sağ tık menüsüne Mini-Widget geçişi, Hızlı Bağlantı Testi ve aktif ağ adı eklendi. Pencere kapanış davranışını 3 seçenekten belirleyebilirsiniz.",
+          "- **Discord Ses (RTC) Teşhisi & Tarayıcı QUIC (HTTP/3) Optimizasyonu:** Voice Gateway, Media, Ses Sunucusu DNS ve gerçek RFC 5389 UDP STUN testiyle 'RTC Bağlanıyor' sorunlarını teşhis eder; Chrome, Edge, Brave, Opera ve Vivaldi için tek tıkla geri alınabilir QUIC kapatma politikası sunar.",
+          "- **Canlı Bağlantı Sağlık Monitörü & Monokrom Ping Grafiği:** Kontrol Panelinde son 24 ölçümü gösteren monokrom gecikme sparkline grafiği, ortalama ms, başarı oranı, kopma sayacı ve bugünkü toplam koruma süresi.",
+          "- **Gelişmiş Blacklist:** Yeni hazır paketler (Steam & Epic, YouTube & Twitch, Spotify, Telegram, Reddit), domain arama filtresi, tek tık domain testi ve günlük/haftalık otomatik uzak liste eşitleme.",
+        ].join("\n"),
+    publishedAt: "2026-12-08T21:00:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.9`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.8",
     name: IS_GLOBAL_EDITION

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Check,
@@ -7,8 +8,11 @@ import {
   Compass,
   Copy,
   Loader2,
+  Pause,
+  Play,
   Power,
   Radio,
+  RefreshCw,
   Server,
   ShieldAlert,
   Sparkles,
@@ -27,6 +31,7 @@ import type {
   AppSettings,
   AppStatus,
   ConnectionProbeResult,
+  HealthSample,
   IspDetectionResult,
   Profile,
   TabId,
@@ -42,6 +47,9 @@ interface DashboardViewProps {
   probing: boolean;
   ispResult: IspDetectionResult | null;
   detectingIsp: boolean;
+  healthSamples: HealthSample[];
+  healthSampling: boolean;
+  dailyActiveSeconds: number;
   onChangeMode: (mode: "instant" | "service") => void;
   onSelectProfile: (profileId: string) => void;
   onApplyAndConnect: (profileId: string) => void;
@@ -53,7 +61,17 @@ interface DashboardViewProps {
   onRemoveService: () => void;
   onRelaunchAdmin: () => void;
   onProbeConnection: (url: string) => void;
+  onToggleHealthMonitor: (enabled: boolean) => void;
+  onSampleHealthNow: () => void;
   onNavigate: (tab: TabId) => void;
+}
+
+function formatSecondsHms(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const hrs = String(Math.floor(safe / 3600)).padStart(2, "0");
+  const mins = String(Math.floor((safe % 3600) / 60)).padStart(2, "0");
+  const secs = String(safe % 60).padStart(2, "0");
+  return `${hrs}:${mins}:${secs}`;
 }
 
 function formatDuration(startedAt: number | null): string {
@@ -75,6 +93,9 @@ export function DashboardView({
   probing,
   ispResult,
   detectingIsp,
+  healthSamples,
+  healthSampling,
+  dailyActiveSeconds,
   onChangeMode,
   onSelectProfile,
   onApplyAndConnect,
@@ -86,6 +107,8 @@ export function DashboardView({
   onRemoveService,
   onRelaunchAdmin,
   onProbeConnection,
+  onToggleHealthMonitor,
+  onSampleHealthNow,
   onNavigate,
 }: DashboardViewProps) {
   const { lang, tr } = useI18n();
@@ -559,6 +582,247 @@ export function DashboardView({
           </div>
         </div>
       </div>
+
+      {/* v1.0.9 Live Connection Health Monitor & Monochrome Ping Sparkline */}
+      {(() => {
+        const okSamples = healthSamples.filter(
+          (s) => s.ok && s.latencyMs !== null
+        );
+        const dropCount = healthSamples.filter((s) => !s.ok).length;
+        const lastSample = healthSamples[healthSamples.length - 1] ?? null;
+        const avgLatency =
+          okSamples.length > 0
+            ? Math.round(
+                okSamples.reduce((acc, s) => acc + (s.latencyMs ?? 0), 0) /
+                  okSamples.length
+              )
+            : null;
+        const successRate =
+          healthSamples.length > 0
+            ? Math.round(
+                ((healthSamples.length - dropCount) / healthSamples.length) *
+                  100
+              )
+            : null;
+
+        const maxMs = Math.max(
+          120,
+          ...okSamples.map((s) => s.latencyMs ?? 0)
+        );
+        const w = 360;
+        const h = 64;
+        const padX = 8;
+        const padY = 8;
+        const points = healthSamples.map((s, idx) => {
+          const x =
+            healthSamples.length <= 1
+              ? w / 2
+              : padX +
+                (idx / (healthSamples.length - 1)) * (w - padX * 2);
+          const msVal = s.ok && s.latencyMs !== null ? s.latencyMs : maxMs;
+          const y =
+            h - padY - (Math.min(msVal, maxMs) / maxMs) * (h - padY * 2);
+          return { x, y, sample: s };
+        });
+        const polylinePoints = points
+          .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+          .join(" ");
+        const areaPath =
+          points.length >= 2
+            ? `M ${points[0].x.toFixed(1)},${h - padY} ` +
+              points
+                .map((pt) => `L ${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+                .join(" ") +
+              ` L ${points[points.length - 1].x.toFixed(1)},${h - padY} Z`
+            : "";
+        const avgY =
+          avgLatency !== null
+            ? h - padY - (Math.min(avgLatency, maxMs) / maxMs) * (h - padY * 2)
+            : null;
+
+        return (
+          <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4 text-zinc-900 dark:text-white" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                      {tr(
+                        "Canlı Bağlantı Sağlık Monitörü",
+                        "Live Connection Health Monitor"
+                      )}
+                    </h3>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 truncate max-w-[180px]">
+                      {(settings.testUrl || "https://discord.com").replace(
+                        /^https?:\/\//,
+                        ""
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    {tr(
+                      "Yalnızca bağlantı açıkken ve bu ekran görünürken hedef gecikmesini 8 sn aralıkla izler.",
+                      "Samples target latency every 8s only while connected and viewing the Dashboard."
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onToggleHealthMonitor(!settings.healthMonitorEnabled)
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    settings.healthMonitorEnabled
+                      ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                      : "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  {settings.healthMonitorEnabled ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      {tr("İzleme Açık", "Live On")}
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      {tr("Duraklatıldı", "Paused")}
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onSampleHealthNow}
+                  disabled={healthSampling}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${healthSampling ? "animate-spin" : ""}`}
+                  />
+                  {tr("Ölç", "Ping")}
+                </button>
+              </div>
+            </div>
+
+            {/* Sparkline + KPI Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+              <div className="lg:col-span-7 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2 flex flex-col justify-between">
+                {points.length > 0 ? (
+                  <svg
+                    viewBox={`0 0 ${w} ${h}`}
+                    className="w-full h-16 text-zinc-950 dark:text-white overflow-visible"
+                    preserveAspectRatio="none"
+                    aria-label={tr("Gecikme grafiği", "Latency sparkline")}
+                  >
+                    {avgY !== null && (
+                      <line
+                        x1={padX}
+                        x2={w - padX}
+                        y1={avgY}
+                        y2={avgY}
+                        stroke="currentColor"
+                        strokeOpacity="0.18"
+                        strokeDasharray="3 3"
+                        strokeWidth="1"
+                      />
+                    )}
+                    {areaPath && (
+                      <path d={areaPath} fill="currentColor" fillOpacity="0.08" />
+                    )}
+                    {points.length >= 2 && (
+                      <polyline
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={polylinePoints}
+                      />
+                    )}
+                    {points.map((pt, i) => (
+                      <circle
+                        key={pt.sample.timestamp + "-" + i}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={i === points.length - 1 ? 3 : 2}
+                        fill={pt.sample.ok ? "currentColor" : "none"}
+                        stroke="currentColor"
+                        strokeWidth={pt.sample.ok ? 0 : 1.5}
+                      />
+                    ))}
+                  </svg>
+                ) : (
+                  <div className="h-16 flex items-center justify-center text-[11px] text-zinc-500">
+                    {anyActive
+                      ? tr(
+                          "İlk canlı gecikme ölçümü bekleniyor...",
+                          "Waiting for first live latency sample..."
+                        )
+                      : tr(
+                          "Grafiği görmek için bağlanın veya 'Ölç' düğmesine tıklayın.",
+                          "Connect or click 'Ping' to start plotting latency."
+                        )}
+                  </div>
+                )}
+                <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 pt-1">
+                  <span>
+                    {tr("Son 24 örnek", "Last 24 samples")} ({healthSamples.length})
+                  </span>
+                  <span>
+                    {tr("Tavan:", "Scale:")} {maxMs} ms
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider">
+                    {tr("Son Gecikme", "Last Ping")}
+                  </div>
+                  <div className="text-sm font-mono font-bold text-zinc-950 dark:text-white mt-0.5">
+                    {lastSample
+                      ? lastSample.ok && lastSample.latencyMs !== null
+                        ? `${lastSample.latencyMs} ms`
+                        : tr("Kopma", "Timeout")
+                      : "—"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider">
+                    {tr("Ortalama", "Average")}
+                  </div>
+                  <div className="text-sm font-mono font-bold text-zinc-950 dark:text-white mt-0.5">
+                    {avgLatency !== null ? `${avgLatency} ms` : "—"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider">
+                    {tr("Başarı / Kopma", "Health / Drops")}
+                  </div>
+                  <div className="text-sm font-mono font-bold text-zinc-950 dark:text-white mt-0.5">
+                    {successRate !== null
+                      ? `${successRate}% · ${dropCount}`
+                      : "—"}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider">
+                    {tr("Bugünkü Koruma", "Today Active")}
+                  </div>
+                  <div className="text-sm font-mono font-bold text-zinc-950 dark:text-white mt-0.5">
+                    {formatSecondsHms(dailyActiveSeconds)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* v1.0.7 On-Demand ISP Detection & Smart Profile Advisor */}
       <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-3.5">

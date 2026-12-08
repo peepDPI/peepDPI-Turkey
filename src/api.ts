@@ -4,6 +4,7 @@ import type {
   ActiveNetworkInfo,
   AppSettings,
   AppStatus,
+  BrowserQuicStatus,
   BugReportBuildResult,
   BugReportCategory,
   BugReportSubmission,
@@ -13,6 +14,7 @@ import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
   DiscordRepairReport,
+  DiscordVoiceReport,
   DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
@@ -63,9 +65,12 @@ export const api = {
   getLogs: () => invoke<LogEntry[]>("get_logs"),
   clearLogs: () => invoke<void>("clear_logs"),
   relaunchAsAdmin: () => invoke<void>("relaunch_as_admin"),
+  quitApp: () => invoke<void>("quit_app"),
 
   testConnection: (url: string) =>
     invoke<ConnectionProbeResult>("test_connection", { url }),
+  probeHealthSilent: (url: string) =>
+    invoke<ConnectionProbeResult>("probe_health_silent", { url }),
   runAutoProfileTest: (
     targetUrls: string[],
     includeCustomProfiles = true
@@ -152,6 +157,17 @@ export const api = {
     }),
   setAlwaysOnTop: (enabled: boolean) =>
     invoke<boolean>("set_always_on_top", { enabled }),
+  getBrowserQuicStatus: () =>
+    invoke<BrowserQuicStatus>("get_browser_quic_status"),
+  setBrowserQuicPolicy: (browserId: string, disableQuic: boolean) =>
+    invoke<BrowserQuicStatus>("set_browser_quic_policy", {
+      browserId,
+      disableQuic,
+    }),
+  setAllBrowsersQuicPolicy: (disableQuic: boolean) =>
+    invoke<BrowserQuicStatus>("set_all_browsers_quic_policy", { disableQuic }),
+  runDiscordVoiceCheck: () =>
+    invoke<DiscordVoiceReport>("run_discord_voice_check"),
 
   onLogEntry: (cb: (entry: LogEntry) => void): Promise<UnlistenFn> =>
     listen<LogEntry>("log-entry", (e) => cb(e.payload)),
@@ -171,4 +187,6 @@ export const api = {
     listen<UpdateDownloadProgress>("update-download-progress", (e) =>
       cb(e.payload)
     ),
+  onCloseRequested: (cb: () => void): Promise<UnlistenFn> =>
+    listen("close-requested", () => cb()),
 };

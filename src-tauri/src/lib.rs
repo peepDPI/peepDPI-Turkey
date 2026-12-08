@@ -2,8 +2,10 @@ mod automation;
 mod bug_report;
 mod hotkey;
 mod models;
+mod network_tools;
 mod notifications;
 mod profiles;
+mod single_instance;
 mod state;
 mod system;
 mod tray_icons;
@@ -11,12 +13,13 @@ mod updater;
 
 use chrono::Utc;
 use models::{
-    ActiveNetworkInfo, AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission,
-    BugReportSuggestion, ConnectionProbeResult, CustomProfile, DefenderExclusionStatus,
-    DiagnosticsReport, DiscordRepairReport, DnsBenchmarkEntry, DnsPreset, DohStatus,
-    EmergencyRecoveryReport, GithubRelease, IspDetectionResult, LogEntry, NetworkAdapterInfo,
-    NetworkProfileRule, Profile, ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult,
-    SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
+    ActiveNetworkInfo, AppSettings, AppStatus, BrowserQuicStatus, BugReportBuildResult,
+    BugReportSubmission, BugReportSuggestion, ConnectionProbeResult, CustomProfile,
+    DefenderExclusionStatus, DiagnosticsReport, DiscordRepairReport, DiscordVoiceReport,
+    DnsBenchmarkEntry, DnsPreset, DohStatus, EmergencyRecoveryReport, GithubRelease,
+    IspDetectionResult, LogEntry, NetworkAdapterInfo, NetworkProfileRule, Profile,
+    ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult, SettingsBackupEnvelope,
+    UpdateCheckResult, WindowBounds,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
@@ -103,10 +106,15 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     };
     apply_tray_visual_icon(app, visual, false);
 
-    let settings = app
+    let (settings, net_name, is_mini) = app
         .try_state::<AppState>()
-        .map(|s| s.settings.lock().unwrap().clone())
-        .unwrap_or_default();
+        .map(|s| {
+            let st_settings = s.settings.lock().unwrap().clone();
+            let net = s.automation.lock().unwrap().current_network_name.clone();
+            let mini = s.mini_mode.load(Ordering::SeqCst);
+            (st_settings, net, mini)
+        })
+        .unwrap_or_else(|| (AppSettings::default(), None, false));
 
     let all_profiles = get_all_profiles(&settings.custom_profiles);
     let selected_profile = all_profiles
@@ -115,13 +123,18 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     let display_label = active_label
         .or_else(|| selected_profile.map(|p| p.short_label.as_str()))
         .unwrap_or("Standart TR");
+    let net_suffix = net_name
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(|n| format!(" · {n}"))
+        .unwrap_or_default();
 
     let tip = if is_testing {
         "peepDPI — Otomatik Profil Testi Sürüyor...".to_string()
     } else if is_active {
-        format!("peepDPI — Bağlı ({display_label})")
+        format!("peepDPI — Bağlı ({display_label}{net_suffix})")
     } else {
-        format!("peepDPI — Bağlı Değil ({display_label})")
+        format!("peepDPI — Bağlı Değil ({display_label}{net_suffix})")
     };
     let _ = tray.set_tooltip(Some(&tip));
 
@@ -130,9 +143,9 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     };
 
     let status_text = if is_active {
-        format!("● Aktif: {display_label}")
+        format!("● Aktif: {display_label}{net_suffix}")
     } else {
-        format!("○ Pasif — {display_label}")
+        format!("○ Pasif — {display_label}{net_suffix}")
     };
 
     if let Ok(status_item) = MenuItem::with_id(app, "status_lbl", status_text, false, None::<&str>)
@@ -142,8 +155,18 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     if let Ok(sep1) = PredefinedMenuItem::separator(app) {
         let _ = menu.append(&sep1);
     }
-    if let Ok(show_item) = MenuItem::with_id(app, "show", "Pencereyi Göster", true, None::<&str>) {
+    if let Ok(show_item) =
+        MenuItem::with_id(app, "show", "Pencereyi Göster / Gizle", true, None::<&str>)
+    {
         let _ = menu.append(&show_item);
+    }
+    let mini_label = if is_mini {
+        "Normal Pencereye Dön"
+    } else {
+        "Mini-Widget Modunu Aç"
+    };
+    if let Ok(mini_item) = MenuItem::with_id(app, "mini_toggle", mini_label, true, None::<&str>) {
+        let _ = menu.append(&mini_item);
     }
     let toggle_label = if is_active {
         "Anlık Modu Durdur"
@@ -172,6 +195,12 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
             }
         }
         let _ = menu.append(&profile_submenu);
+    }
+
+    if let Ok(probe_item) =
+        MenuItem::with_id(app, "quick_probe", "Hızlı Bağlantı Testi", true, None::<&str>)
+    {
+        let _ = menu.append(&probe_item);
     }
 
     if let Ok(sep2) = PredefinedMenuItem::separator(app) {
@@ -564,6 +593,22 @@ async fn update_settings(
     }
     settings.network_rules = clean_rules;
 
+    if !matches!(settings.close_behavior.as_str(), "tray" | "exit" | "ask") {
+        settings.close_behavior = if settings.minimize_to_tray {
+            "tray".into()
+        } else {
+            "exit".into()
+        };
+    }
+    settings.minimize_to_tray = settings.close_behavior != "exit";
+    if !matches!(settings.blacklist_auto_sync_hours, 0 | 24 | 168) {
+        settings.blacklist_auto_sync_hours = if settings.blacklist_auto_sync_hours > 0 {
+            24
+        } else {
+            0
+        };
+    }
+
     let prev = state.settings.lock().unwrap().clone();
     let hotkey_changed = prev.hotkey_enabled != settings.hotkey_enabled
         || prev.hotkey_shortcut != settings.hotkey_shortcut;
@@ -799,6 +844,18 @@ fn parse_and_sanitize_settings_backup(
         } else {
             imported.blacklist_remote_url.clear();
         }
+    }
+
+    if !matches!(imported.close_behavior.as_str(), "tray" | "exit" | "ask") {
+        imported.close_behavior = if imported.minimize_to_tray {
+            "tray".into()
+        } else {
+            "exit".into()
+        };
+    }
+    imported.minimize_to_tray = imported.close_behavior != "exit";
+    if !matches!(imported.blacklist_auto_sync_hours, 0 | 24 | 168) {
+        imported.blacklist_auto_sync_hours = 0;
     }
 
     imported.onboarding_completed = true;
@@ -1162,7 +1219,28 @@ fn clear_logs(state: State<'_, AppState>) {
 
 #[tauri::command]
 fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
-    system::relaunch_as_admin()?;
+    single_instance::release();
+    if let Err(e) = system::relaunch_as_admin() {
+        if single_instance::acquire_or_notify_existing(false) {
+            single_instance::start_wake_listener(app);
+        }
+        return Err(e);
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+    let _ = app.remove_tray_by_id(TRAY_ID);
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+async fn quit_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let _ = stop_instant_internal(&app, &state, true).await;
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+    let _ = app.remove_tray_by_id(TRAY_ID);
     app.exit(0);
     Ok(())
 }
@@ -1187,6 +1265,11 @@ async fn test_connection(
         format!("{} -> {}", res.url, res.detail),
     );
     Ok(res)
+}
+
+#[tauri::command]
+async fn probe_health_silent(url: String) -> Result<ConnectionProbeResult, String> {
+    Ok(system::probe_url(&url, 4500).await)
 }
 
 #[tauri::command]
@@ -2613,10 +2696,9 @@ async fn run_discord_repair(
     })
 }
 
-#[tauri::command]
-async fn set_mini_mode(
-    app: AppHandle,
-    state: State<'_, AppState>,
+async fn apply_mini_mode_internal(
+    app: &AppHandle,
+    state: &AppState,
     enabled: bool,
     always_on_top: Option<bool>,
 ) -> Result<bool, String> {
@@ -2628,7 +2710,7 @@ async fn set_mini_mode(
         if !state.mini_mode.load(Ordering::SeqCst) {
             if let Some(bounds) = capture_window_bounds(&win) {
                 state.automation.lock().unwrap().saved_normal_bounds = Some(bounds.clone());
-                persist_window_bounds_now(&app, bounds);
+                persist_window_bounds_now(app, bounds);
             }
         }
         state.mini_mode.store(true, Ordering::SeqCst);
@@ -2640,7 +2722,10 @@ async fn set_mini_mode(
         let _ = win.set_min_size(Some(LogicalSize::new(320.0_f64, 172.0_f64)));
         let _ = win.set_size(LogicalSize::new(360.0_f64, 192.0_f64));
         let _ = win.set_always_on_top(pin);
-        state.push_log(&app, "info", "Pencere", "Mini-Widget modu açıldı.");
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        state.push_log(app, "info", "Pencere", "Mini-Widget modu açıldı.");
     } else {
         state.mini_mode.store(false, Ordering::SeqCst);
         let _ = win.set_always_on_top(false);
@@ -2658,12 +2743,26 @@ async fn set_mini_mode(
             let _ = win.set_size(LogicalSize::new(1080.0_f64, 720.0_f64));
             let _ = win.center();
         }
-        state.push_log(&app, "info", "Pencere", "Normal pencere moduna dönüldü.");
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        state.push_log(app, "info", "Pencere", "Normal pencere moduna dönüldü.");
     }
 
-    let status = build_status(&app, &state).await;
+    let status = build_status(app, state).await;
+    rebuild_tray_menu(app, status.instant_running || status.service.running, None);
     let _ = app.emit("status-changed", &status);
     Ok(enabled)
+}
+
+#[tauri::command]
+async fn set_mini_mode(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+    always_on_top: Option<bool>,
+) -> Result<bool, String> {
+    apply_mini_mode_internal(&app, &state, enabled, always_on_top).await
 }
 
 #[tauri::command]
@@ -2685,6 +2784,126 @@ fn set_always_on_top(
     };
     let _ = app.emit("settings-changed", &updated);
     Ok(enabled)
+}
+
+#[tauri::command]
+async fn get_browser_quic_status() -> Result<BrowserQuicStatus, String> {
+    tokio::task::spawn_blocking(network_tools::get_browser_quic_status)
+        .await
+        .map_err(|e| format!("Tarayıcı QUIC durumu okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn set_browser_quic_policy(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    browser_id: String,
+    disable_quic: bool,
+) -> Result<BrowserQuicStatus, String> {
+    if !state.is_admin {
+        return Err("Tarayıcı QUIC politikasını değiştirmek için Yönetici yetkisi gereklidir.".into());
+    }
+    let msg = tokio::task::spawn_blocking(move || {
+        network_tools::set_browser_quic_policy(&browser_id, disable_quic)
+    })
+    .await
+    .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "success", "Tarayıcı QUIC", msg);
+    tokio::task::spawn_blocking(network_tools::get_browser_quic_status)
+        .await
+        .map_err(|e| format!("Tarayıcı QUIC durumu okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn set_all_browsers_quic_policy(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    disable_quic: bool,
+) -> Result<BrowserQuicStatus, String> {
+    if !state.is_admin {
+        return Err("Tarayıcı QUIC politikasını değiştirmek için Yönetici yetkisi gereklidir.".into());
+    }
+    let msg = tokio::task::spawn_blocking(move || {
+        network_tools::set_all_browsers_quic_policy(disable_quic)
+    })
+    .await
+    .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "success", "Tarayıcı QUIC", msg);
+    tokio::task::spawn_blocking(network_tools::get_browser_quic_status)
+        .await
+        .map_err(|e| format!("Tarayıcı QUIC durumu okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn run_discord_voice_check(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<DiscordVoiceReport, String> {
+    state.push_log(
+        &app,
+        "info",
+        "Discord Ses (RTC)",
+        "Discord Voice Gateway, Media, Ses DNS ve UDP STUN kontrolleri başlatıldı...",
+    );
+    let report = network_tools::run_discord_voice_check().await;
+    state.push_log(
+        &app,
+        if report.overall_ok { "success" } else { "warn" },
+        "Discord Ses (RTC)",
+        &report.recommendation_tr,
+    );
+    Ok(report)
+}
+
+fn spawn_blacklist_auto_sync(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        loop {
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+            let settings = st.settings.lock().unwrap().clone();
+            if settings.blacklist_auto_sync_hours > 0
+                && !settings.blacklist_remote_url.trim().is_empty()
+            {
+                let interval_ms = (settings.blacklist_auto_sync_hours as i64) * 3_600_000;
+                let now_ms = Utc::now().timestamp_millis();
+                let due = settings
+                    .blacklist_last_synced_at
+                    .map(|last| now_ms.saturating_sub(last) >= interval_ms)
+                    .unwrap_or(true);
+                if due {
+                    if let Ok(res) =
+                        automation::fetch_remote_blacklist(&settings.blacklist_remote_url).await
+                    {
+                        let updated = {
+                            let mut s = st.settings.lock().unwrap();
+                            let mut merged = s.blacklist_domains.clone();
+                            merged.extend(res.domains);
+                            merged.sort();
+                            merged.dedup();
+                            s.blacklist_domains = merged;
+                            s.blacklist_last_synced_at = Some(now_ms);
+                            let _ = save_settings(&s);
+                            s.clone()
+                        };
+                        let _ = app.emit("settings-changed", &updated);
+                        st.push_log(
+                            &app,
+                            "success",
+                            "Domain Listesi",
+                            format!(
+                                "Uzak domain listesi otomatik yenilendi ({} alan adı eklendi/doğrulandı, toplam: {}).",
+                                res.fetched_count,
+                                updated.blacklist_domains.len()
+                            ),
+                        );
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(1800)).await;
+        }
+    });
 }
 
 fn spawn_watchdog(app: AppHandle) {
@@ -3352,10 +3571,57 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             match id {
                 "show" => {
                     if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.show();
-                        let _ = win.unminimize();
-                        let _ = win.set_focus();
+                        let visible = win.is_visible().unwrap_or(false);
+                        let minimized = win.is_minimized().unwrap_or(false);
+                        if visible && !minimized {
+                            let _ = win.hide();
+                        } else {
+                            let _ = win.show();
+                            let _ = win.unminimize();
+                            let _ = win.set_focus();
+                        }
                     }
+                }
+                "mini_toggle" => {
+                    let app_handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let next_mini = !st.mini_mode.load(Ordering::SeqCst);
+                            let _ = apply_mini_mode_internal(&app_handle, &st, next_mini, None).await;
+                        }
+                    });
+                }
+                "quick_probe" => {
+                    let app_handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let url = {
+                                let raw = st.settings.lock().unwrap().test_url.clone();
+                                if raw.trim().is_empty() {
+                                    "https://discord.com".to_string()
+                                } else {
+                                    raw.trim().to_string()
+                                }
+                            };
+                            let res = system::probe_url(&url, 5000).await;
+                            st.push_log(
+                                &app_handle,
+                                if res.ok { "success" } else { "warn" },
+                                "Tepsi Testi",
+                                format!("{} -> {}", res.url, res.detail),
+                            );
+                            let body = if res.ok {
+                                format!(
+                                    "{} erişilebilir ({} ms).",
+                                    res.url,
+                                    res.latency_ms.unwrap_or(0)
+                                )
+                            } else {
+                                format!("{} erişilemedi: {}", res.url, res.detail)
+                            };
+                            notifications::notify_async("peepDPI — Hızlı Bağlantı Testi", body);
+                        }
+                    });
                 }
                 "toggle" => {
                     let app_handle = app.clone();
@@ -3382,6 +3648,10 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                         if let Some(st) = app_handle.try_state::<AppState>() {
                             let _ = stop_instant_internal(&app_handle, &st, true).await;
                         }
+                        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+                            let _ = tray.set_visible(false);
+                        }
+                        let _ = app_handle.remove_tray_by_id(TRAY_ID);
                         app_handle.exit(0);
                     });
                 }
@@ -3397,9 +3667,15 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             {
                 let app = tray.app_handle();
                 if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
+                    let visible = win.is_visible().unwrap_or(false);
+                    let minimized = win.is_minimized().unwrap_or(false);
+                    if visible && !minimized {
+                        let _ = win.hide();
+                    } else {
+                        let _ = win.show();
+                        let _ = win.unminimize();
+                        let _ = win.set_focus();
+                    }
                 }
             }
         });
@@ -3418,6 +3694,14 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let early_args: Vec<String> = std::env::args().collect();
+    let wait_for_handoff = early_args
+        .iter()
+        .any(|a| a == "--relaunch" || a == "--updated");
+    if !single_instance::acquire_or_notify_existing(wait_for_handoff) {
+        return;
+    }
+
     let admin = system::is_admin();
     let arch = system::detect_arch();
     let app_state = AppState::new(admin, arch);
@@ -3426,10 +3710,12 @@ pub fn run() {
         .manage(app_state)
         .setup(move |app| {
             setup_tray(app.handle())?;
+            single_instance::start_wake_listener(app.handle().clone());
             spawn_watchdog(app.handle().clone());
             spawn_network_sleep_monitor(app.handle().clone());
             spawn_process_watcher(app.handle().clone());
             spawn_smart_failover(app.handle().clone());
+            spawn_blacklist_auto_sync(app.handle().clone());
 
             let cli_args: Vec<String> = std::env::args().collect();
             let cli_minimized = cli_args.iter().any(|a| a == "--minimized");
@@ -3650,13 +3936,22 @@ pub fn run() {
                         }
                     }
                 }
-                let minimize_to_tray = window
+                let close_behavior = window
                     .app_handle()
                     .try_state::<AppState>()
-                    .map(|s| s.settings.lock().unwrap().minimize_to_tray)
-                    .unwrap_or(true);
+                    .map(|s| {
+                        let guard = s.settings.lock().unwrap();
+                        if matches!(guard.close_behavior.as_str(), "tray" | "exit" | "ask") {
+                            guard.close_behavior.clone()
+                        } else if guard.minimize_to_tray {
+                            "tray".into()
+                        } else {
+                            "exit".into()
+                        }
+                    })
+                    .unwrap_or_else(|| "tray".into());
 
-                if minimize_to_tray {
+                if close_behavior == "tray" {
                     api.prevent_close();
                     let _ = window.hide();
                     if let Some(st) = window.app_handle().try_state::<AppState>() {
@@ -3667,6 +3962,12 @@ pub fn run() {
                             "Uygulama sistem tepsisine küçültüldü. Tamamen kapatmak için sağ tık > Durdur ve Çıkış.",
                         );
                     }
+                } else if close_behavior == "ask" {
+                    api.prevent_close();
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                    let _ = window.app_handle().emit("close-requested", ());
                 }
             }
             _ => {}
@@ -3694,7 +3995,9 @@ pub fn run() {
             get_logs,
             clear_logs,
             relaunch_as_admin,
+            quit_app,
             test_connection,
+            probe_health_silent,
             run_auto_profile_test,
             cancel_auto_profile_test,
             get_network_adapters,
@@ -3723,6 +4026,10 @@ pub fn run() {
             run_discord_repair,
             set_mini_mode,
             set_always_on_top,
+            get_browser_quic_status,
+            set_browser_quic_policy,
+            set_all_browsers_quic_policy,
+            run_discord_voice_check,
         ])
         .build(tauri::generate_context!())
         .expect("Tauri uygulaması başlatılamadı");
@@ -3730,11 +4037,16 @@ pub fn run() {
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             hotkey::shutdown_hotkey_listener();
+            if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
+                let _ = tray.set_visible(false);
+            }
+            let _ = app_handle.remove_tray_by_id(TRAY_ID);
             if let Some(st) = app_handle.try_state::<AppState>() {
                 tauri::async_runtime::block_on(async {
                     let _ = stop_instant_internal(app_handle, &st, true).await;
                 });
             }
+            single_instance::release();
         }
     });
 }

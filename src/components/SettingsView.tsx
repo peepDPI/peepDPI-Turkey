@@ -39,6 +39,7 @@ import type {
   ActiveNetworkInfo,
   AppSettings,
   AppStatus,
+  CloseBehavior,
   LanguageMode,
   NetworkProfileRule,
   Profile,
@@ -678,27 +679,63 @@ export function SettingsView({
               </h3>
             </div>
 
-            <div className="p-5 flex items-center justify-between gap-4">
+            <div className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    "Kapatınca Sistem Tepsisine Küçült",
-                    "Minimize to System Tray on Close"
+                    "Pencere Kapanış Davranışı",
+                    "Window Close Behavior"
                   )}
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Pencere kapatıldığında peepDPI kapanmaz, sağ altta sistem tepsisinde çalışmaya devam eder.",
-                    "Closing the window hides peepDPI to the system tray instead of exiting."
+                    "Sağ üstteki Kapat (X) düğmesine basıldığında ne yapılacağını seçin. Tek Örnek Kilidi sayesinde tepsideyken kısayoldan tekrar açıldığında yeni kopya yerine mevcut pencere öne gelir.",
+                    "Choose what happens when you click Close (X). Single-Instance Lock ensures relaunching from shortcuts brings back the existing window instead of stacking tray icons."
                   )}
                 </p>
               </div>
-              <ToggleSwitch
-                checked={settings.minimizeToTray}
-                onChange={(minimizeToTray) =>
-                  onUpdateSettings({ ...settings, minimizeToTray })
-                }
-              />
+              <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 shrink-0">
+                {(
+                  [
+                    {
+                      id: "tray" as CloseBehavior,
+                      label: tr("Tepsiye Küçült", "To Tray"),
+                    },
+                    {
+                      id: "ask" as CloseBehavior,
+                      label: tr("Her Zaman Sor", "Always Ask"),
+                    },
+                    {
+                      id: "exit" as CloseBehavior,
+                      label: tr("Tamamen Kapat", "Exit App"),
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active =
+                    (settings.closeBehavior ||
+                      (settings.minimizeToTray ? "tray" : "exit")) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          closeBehavior: opt.id,
+                          minimizeToTray: opt.id !== "exit",
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                        active
+                          ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="p-5 flex items-center justify-between gap-4">

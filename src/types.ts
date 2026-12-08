@@ -10,6 +10,7 @@ export type TabId =
 
 export type ThemeMode = "dark" | "light" | "system";
 export type LanguageMode = "system" | "tr" | "en";
+export type CloseBehavior = "tray" | "exit" | "ask";
 
 export interface Profile {
   id: string;
@@ -96,6 +97,10 @@ export interface AppSettings {
   failoverIntervalMinutes: number;
   blacklistRemoteUrl: string;
   miniModeAlwaysOnTop: boolean;
+  closeBehavior: CloseBehavior;
+  blacklistAutoSyncHours: number;
+  blacklistLastSyncedAt: number | null;
+  healthMonitorEnabled: boolean;
 }
 
 export interface LogEntry {
@@ -364,4 +369,40 @@ export interface DiscordRepairReport {
   endpoints: DiscordEndpointCheck[];
   recommendationTr: string;
   recommendationEn: string;
+}
+
+export interface BrowserQuicEntry {
+  id: string;
+  name: string;
+  installed: boolean;
+  quicDisabled: boolean;
+  registryPath: string;
+}
+
+export interface BrowserQuicStatus {
+  browsers: BrowserQuicEntry[];
+  anyDisabled: boolean;
+  allInstalledDisabled: boolean;
+}
+
+export interface VoiceCheckItem {
+  id: string;
+  label: string;
+  ok: boolean;
+  latencyMs: number | null;
+  detail: string;
+}
+
+export interface DiscordVoiceReport {
+  checkedAt: string;
+  overallOk: boolean;
+  checks: VoiceCheckItem[];
+  recommendationTr: string;
+  recommendationEn: string;
+}
+
+export interface HealthSample {
+  timestamp: number;
+  ok: boolean;
+  latencyMs: number | null;
 }

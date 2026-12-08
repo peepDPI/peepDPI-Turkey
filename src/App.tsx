@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CheckCircle2, Download, Sparkles, X, XCircle } from "lucide-react";
 import { api } from "./api";
 import { AdapterDnsView } from "./components/AdapterDnsView";
@@ -25,16 +26,20 @@ import type {
   ActiveNetworkInfo,
   AppSettings,
   AppStatus,
+  BrowserQuicStatus,
+  CloseBehavior,
   ConnectionProbeResult,
   CustomProfile,
   DefenderExclusionStatus,
   DiagnosticsReport,
   DiscordRepairReport,
+  DiscordVoiceReport,
   DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
   EmergencyRecoveryReport,
   GithubRelease,
+  HealthSample,
   IspDetectionResult,
   LanguageMode,
   LogEntry,
@@ -89,7 +94,32 @@ const DEFAULT_SETTINGS: AppSettings = {
   failoverIntervalMinutes: 5,
   blacklistRemoteUrl: "",
   miniModeAlwaysOnTop: true,
+  closeBehavior: "tray",
+  blacklistAutoSyncHours: 0,
+  blacklistLastSyncedAt: null,
+  healthMonitorEnabled: true,
 };
+
+function getTodayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function loadDailyActiveSeconds(): number {
+  try {
+    const raw = localStorage.getItem("peepdpi_daily_active_v1");
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { date?: string; seconds?: number };
+    if (parsed.date === getTodayKey() && typeof parsed.seconds === "number") {
+      return Math.max(0, Math.floor(parsed.seconds));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 0;
+}
 
 interface Toast {
   id: number;
@@ -169,6 +199,25 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
       typeof raw.miniModeAlwaysOnTop === "boolean"
         ? raw.miniModeAlwaysOnTop
         : true,
+    closeBehavior: (raw.closeBehavior === "tray" ||
+    raw.closeBehavior === "exit" ||
+    raw.closeBehavior === "ask"
+      ? raw.closeBehavior
+      : raw.minimizeToTray === false
+      ? "exit"
+      : "tray") as CloseBehavior,
+    blacklistAutoSyncHours:
+      raw.blacklistAutoSyncHours === 24 || raw.blacklistAutoSyncHours === 168
+        ? raw.blacklistAutoSyncHours
+        : 0,
+    blacklistLastSyncedAt:
+      typeof raw.blacklistLastSyncedAt === "number"
+        ? raw.blacklistLastSyncedAt
+        : null,
+    healthMonitorEnabled:
+      typeof raw.healthMonitorEnabled === "boolean"
+        ? raw.healthMonitorEnabled
+        : true,
   };
 }
 
@@ -220,6 +269,23 @@ export default function App() {
   const [discordRepairBusy, setDiscordRepairBusy] = useState(false);
   const [discordRepairReport, setDiscordRepairReport] =
     useState<DiscordRepairReport | null>(null);
+
+  // v1.0.9 state
+  const [browserQuicStatus, setBrowserQuicStatus] =
+    useState<BrowserQuicStatus | null>(null);
+  const [quicBusy, setQuicBusy] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceReport, setVoiceReport] = useState<DiscordVoiceReport | null>(
+    null
+  );
+  const [healthSamples, setHealthSamples] = useState<HealthSample[]>([]);
+  const [healthSampling, setHealthSampling] = useState(false);
+  const healthBusyRef = useRef(false);
+  const [dailyActiveSeconds, setDailyActiveSeconds] = useState<number>(() =>
+    loadDailyActiveSeconds()
+  );
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [rememberCloseChoice, setRememberCloseChoice] = useState(false);
 
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -342,16 +408,30 @@ export default function App() {
   const refreshDiagnostics = useCallback(async () => {
     setDiagLoading(true);
     try {
-      const [rep, def] = await Promise.all([
+      const [rep, def, quic] = await Promise.all([
         api.getDiagnostics(),
         api.getDefenderExclusionStatus().catch(() => null),
+        api.getBrowserQuicStatus().catch(() => null),
       ]);
       setDiagnostics(rep);
       if (def) setDefenderStatus(def);
+      if (quic) setBrowserQuicStatus(quic);
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setDiagLoading(false);
+    }
+  }, [showToast]);
+
+  const refreshQuicStatus = useCallback(async () => {
+    setQuicBusy(true);
+    try {
+      const quic = await api.getBrowserQuicStatus();
+      setBrowserQuicStatus(quic);
+    } catch (e) {
+      showToast("error", String(e));
+    } finally {
+      setQuicBusy(false);
     }
   }, [showToast]);
 
@@ -451,6 +531,7 @@ export default function App() {
     let unlistenSettings: (() => void) | undefined;
     let unlistenTest: (() => void) | undefined;
     let unlistenUpdate: (() => void) | undefined;
+    let unlistenClose: (() => void) | undefined;
 
     (async () => {
       let autoCheck = true;
@@ -515,6 +596,10 @@ export default function App() {
       unlistenUpdate = await api.onUpdateDownloadProgress((prog) => {
         setDownloadProgress(prog);
       });
+      unlistenClose = await api.onCloseRequested(() => {
+        setRememberCloseChoice(false);
+        setShowCloseModal(true);
+      });
     })();
 
     const poll = setInterval(() => {
@@ -528,6 +613,7 @@ export default function App() {
       unlistenSettings?.();
       unlistenTest?.();
       unlistenUpdate?.();
+      unlistenClose?.();
     };
   }, [
     handleCheckUpdates,
@@ -1201,6 +1287,7 @@ export default function App() {
         blacklistEnabled: true,
         blacklistDomains: nextDomains,
         blacklistRemoteUrl: res.url,
+        blacklistLastSyncedAt: Date.now(),
       };
       await handleUpdateSettings(nextSettings);
       showToast(
@@ -1287,6 +1374,234 @@ export default function App() {
     [handleApplyAndConnect, handleUpdateSettings, settings, status]
   );
 
+  // v1.0.9 Daily active seconds counter
+  const anyProtectionActive =
+    Boolean(status?.instantRunning) || Boolean(status?.service.running);
+
+  useEffect(() => {
+    if (!anyProtectionActive) return;
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks += 1;
+      setDailyActiveSeconds((prev) => {
+        const next = prev + 1;
+        if (ticks % 5 === 0) {
+          try {
+            localStorage.setItem(
+              "peepdpi_daily_active_v1",
+              JSON.stringify({ date: getTodayKey(), seconds: next })
+            );
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [anyProtectionActive]);
+
+  // v1.0.9 Live Connection Health Monitor sampler
+  const sampleHealthNow = useCallback(async () => {
+    if (healthBusyRef.current) return;
+    healthBusyRef.current = true;
+    setHealthSampling(true);
+    try {
+      const target = settings.testUrl?.trim() || "https://discord.com";
+      const res = await api.probeHealthSilent(target);
+      setHealthSamples((prev) => [
+        ...prev.slice(-23),
+        {
+          timestamp: Date.now(),
+          ok: res.ok,
+          latencyMs: res.latencyMs,
+        },
+      ]);
+    } catch {
+      setHealthSamples((prev) => [
+        ...prev.slice(-23),
+        { timestamp: Date.now(), ok: false, latencyMs: null },
+      ]);
+    } finally {
+      healthBusyRef.current = false;
+      setHealthSampling(false);
+    }
+  }, [settings.testUrl]);
+
+  useEffect(() => {
+    if (
+      miniMode ||
+      activeTab !== "dashboard" ||
+      !anyProtectionActive ||
+      !settings.healthMonitorEnabled ||
+      testing
+    ) {
+      return;
+    }
+    sampleHealthNow();
+    const id = window.setInterval(() => {
+      sampleHealthNow();
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [
+    activeTab,
+    anyProtectionActive,
+    miniMode,
+    sampleHealthNow,
+    settings.healthMonitorEnabled,
+    testing,
+  ]);
+
+  const handleTestBlacklistDomain = useCallback(
+    async (domain: string): Promise<ConnectionProbeResult> => {
+      const url = domain.startsWith("http") ? domain : `https://${domain}`;
+      return api.testConnection(url);
+    },
+    []
+  );
+
+  const handleSetBrowserQuic = useCallback(
+    async (browserId: string, disableQuic: boolean) => {
+      setQuicBusy(true);
+      try {
+        const next = await api.setBrowserQuicPolicy(browserId, disableQuic);
+        setBrowserQuicStatus(next);
+        showToast(
+          "success",
+          disableQuic
+            ? tr(
+                "QUIC (HTTP/3) kapatıldı. Değişiklik için tarayıcıyı yeniden başlatın.",
+                "QUIC (HTTP/3) disabled. Restart the browser to apply."
+              )
+            : tr(
+                "Tarayıcı QUIC ayarı varsayılana döndürüldü.",
+                "Browser QUIC policy restored to default."
+              )
+        );
+      } catch (e) {
+        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+      } finally {
+        setQuicBusy(false);
+      }
+    },
+    [resolvedLang, showToast, tr]
+  );
+
+  const handleSetAllBrowsersQuic = useCallback(
+    async (disableQuic: boolean) => {
+      setQuicBusy(true);
+      try {
+        const next = await api.setAllBrowsersQuicPolicy(disableQuic);
+        setBrowserQuicStatus(next);
+        showToast(
+          "success",
+          disableQuic
+            ? tr(
+                "Kurulu tarayıcılarda QUIC (HTTP/3) kapatıldı. Açık tarayıcıları yeniden başlatın.",
+                "QUIC (HTTP/3) disabled for installed browsers. Restart open browsers to apply."
+              )
+            : tr(
+                "Tüm tarayıcılarda QUIC politikası varsayılana sıfırlandı.",
+                "Reset QUIC policy to default across all browsers."
+              )
+        );
+      } catch (e) {
+        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+      } finally {
+        setQuicBusy(false);
+      }
+    },
+    [resolvedLang, showToast, tr]
+  );
+
+  const handleRunDiscordVoiceCheck = useCallback(async () => {
+    setVoiceBusy(true);
+    try {
+      const rep = await api.runDiscordVoiceCheck();
+      setVoiceReport(rep);
+      showToast(
+        rep.overallOk ? "success" : "error",
+        resolvedLang === "en" ? rep.recommendationEn : rep.recommendationTr
+      );
+    } catch (e) {
+      showToast("error", localizeBackendMessage(String(e), resolvedLang));
+    } finally {
+      setVoiceBusy(false);
+    }
+  }, [resolvedLang, showToast]);
+
+  const handleCloseChoice = useCallback(
+    async (choice: "tray" | "exit") => {
+      setShowCloseModal(false);
+      if (rememberCloseChoice) {
+        await handleUpdateSettings({
+          ...settings,
+          closeBehavior: choice,
+          minimizeToTray: choice !== "exit",
+        });
+      }
+      if (choice === "tray") {
+        await getCurrentWindow().hide().catch(() => {});
+      } else {
+        await api.quitApp().catch(() => {});
+      }
+    },
+    [handleUpdateSettings, rememberCloseChoice, settings]
+  );
+
+  const closeConfirmModal = showCloseModal ? (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 space-y-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+            {tr("peepDPI kapatılsın mı?", "Close peepDPI?")}
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            {tr(
+              "Sistem tepsisine küçülterek arka planda çalışmaya devam edebilir veya DPI motorunu durdurup tamamen çıkabilirsiniz.",
+              "Keep protecting in the background from the system tray, or stop the DPI engine and exit completely."
+            )}
+          </p>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={rememberCloseChoice}
+            onChange={(e) => setRememberCloseChoice(e.target.checked)}
+            className="rounded border-zinc-300 dark:border-zinc-700 accent-zinc-950 dark:accent-white"
+          />
+          {tr("Seçimimi hatırla (bir daha sorma)", "Remember my choice")}
+        </label>
+
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => handleCloseChoice("tray")}
+            className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer"
+          >
+            {tr("Tepsiye Küçült", "Minimize to Tray")}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCloseChoice("exit")}
+            className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            {tr("Durdur ve Çık", "Stop & Exit")}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowCloseModal(false)}
+          className="w-full text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+        >
+          {tr("Vazgeç", "Cancel")}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   const hasDiagWarning = useMemo(() => {
     if (!diagnostics) return false;
     return diagnostics.checks.some((c) => c.status !== "ok");
@@ -1318,6 +1633,7 @@ export default function App() {
           onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
           onExitMiniMode={() => handleSetMiniMode(false)}
         />
+        {closeConfirmModal}
       </LanguageProvider>
     );
   }
@@ -1410,6 +1726,9 @@ export default function App() {
               probing={probing}
               ispResult={ispResult}
               detectingIsp={detectingIsp}
+              healthSamples={healthSamples}
+              healthSampling={healthSampling}
+              dailyActiveSeconds={dailyActiveSeconds}
               onChangeMode={(runMode) =>
                 handleUpdateSettings({ ...settings, runMode })
               }
@@ -1425,6 +1744,10 @@ export default function App() {
               onRemoveService={handleRemoveService}
               onRelaunchAdmin={handleRelaunchAdmin}
               onProbeConnection={handleProbeConnection}
+              onToggleHealthMonitor={(healthMonitorEnabled) =>
+                handleUpdateSettings({ ...settings, healthMonitorEnabled })
+              }
+              onSampleHealthNow={sampleHealthNow}
               onNavigate={setActiveTab}
             />
           )}
@@ -1442,6 +1765,7 @@ export default function App() {
               onDeleteCustomProfile={handleDeleteCustomProfile}
               onApplyAndConnect={handleApplyAndConnect}
               onFetchRemoteBlacklist={handleFetchRemoteBlacklist}
+              onTestDomain={handleTestBlacklistDomain}
             />
           )}
 
@@ -1496,6 +1820,10 @@ export default function App() {
               recoveryReport={recoveryReport}
               discordRepairBusy={discordRepairBusy}
               discordRepairReport={discordRepairReport}
+              browserQuicStatus={browserQuicStatus}
+              quicBusy={quicBusy}
+              voiceBusy={voiceBusy}
+              voiceReport={voiceReport}
               logs={logs}
               onRunDiagnostics={refreshDiagnostics}
               onClearLogs={handleClearLogs}
@@ -1504,6 +1832,10 @@ export default function App() {
               onToggleDefenderExclusion={handleToggleDefenderExclusion}
               onRunEmergencyRecovery={handleRunEmergencyRecovery}
               onRunDiscordRepair={handleRunDiscordRepair}
+              onRefreshQuicStatus={refreshQuicStatus}
+              onSetBrowserQuic={handleSetBrowserQuic}
+              onSetAllBrowsersQuic={handleSetAllBrowsersQuic}
+              onRunDiscordVoiceCheck={handleRunDiscordVoiceCheck}
               onOpenBugReport={() => setActiveTab("bug-report")}
             />
           )}
@@ -1579,6 +1911,9 @@ export default function App() {
             onComplete={handleCompleteOnboarding}
             onDismiss={handleDismissOnboarding}
           />
+
+          {/* Close Behavior Confirmation Modal */}
+          {closeConfirmModal}
 
           {/* Floating Monochrome Toast */}
           {toast && (

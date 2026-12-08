@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   Check,
+  Clock,
   CloudDownload,
   Copy,
   FileDown,
@@ -13,6 +15,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -23,6 +26,7 @@ import { localizeDnsPreset, localizeProfile, useI18n } from "../i18n";
 import type {
   AppSettings,
   AppStatus,
+  ConnectionProbeResult,
   CustomDnsConfig,
   CustomProfile,
   DnsPreset,
@@ -44,6 +48,7 @@ interface ProfilesViewProps {
     url: string,
     mode: "merge" | "replace"
   ) => Promise<number>;
+  onTestDomain: (domain: string) => Promise<ConnectionProbeResult>;
 }
 
 type ProfilesSubTab = "builtin" | "custom" | "blacklist" | "dns";
@@ -64,6 +69,7 @@ const DOMAIN_PACKS: Array<{
       "discord.media",
       "cdn.discordapp.com",
       "gateway.discord.gg",
+      "updates.discord.com",
       "discord.co",
       "discordstatus.com",
       "dis.gd",
@@ -90,6 +96,43 @@ const DOMAIN_PACKS: Array<{
       "wattpad.com",
       "w.tt",
     ],
+  },
+  {
+    id: "steam",
+    label: "Steam & Epic",
+    domains: [
+      "steampowered.com",
+      "steamcommunity.com",
+      "steamstatic.com",
+      "epicgames.com",
+    ],
+  },
+  {
+    id: "video",
+    label: "YouTube & Twitch",
+    domains: [
+      "youtube.com",
+      "youtu.be",
+      "googlevideo.com",
+      "ytimg.com",
+      "twitch.tv",
+      "ttvnw.net",
+    ],
+  },
+  {
+    id: "spotify",
+    label: "Spotify",
+    domains: ["spotify.com", "scdn.co", "spotifycdn.com"],
+  },
+  {
+    id: "telegram",
+    label: "Telegram",
+    domains: ["telegram.org", "t.me", "web.telegram.org"],
+  },
+  {
+    id: "reddit",
+    label: "Reddit",
+    domains: ["reddit.com", "redd.it", "redditstatic.com", "redditmedia.com"],
   },
 ];
 
@@ -143,6 +186,7 @@ export function ProfilesView({
   onDeleteCustomProfile,
   onApplyAndConnect,
   onFetchRemoteBlacklist,
+  onTestDomain,
 }: ProfilesViewProps) {
   const { lang, tr } = useI18n();
   const [subTab, setSubTab] = useState<ProfilesSubTab>("builtin");
@@ -170,6 +214,35 @@ export function ProfilesView({
   const [remoteSyncBusy, setRemoteSyncBusy] = useState(false);
   const [blacklistNotice, setBlacklistNotice] = useState<string | null>(null);
   const blacklistFileRef = useRef<HTMLInputElement | null>(null);
+  const [domainSearch, setDomainSearch] = useState("");
+  const [testingDomain, setTestingDomain] = useState<string | null>(null);
+  const [domainProbeMap, setDomainProbeMap] = useState<
+    Record<string, { ok: boolean; latencyMs: number | null }>
+  >({});
+
+  const filteredBlacklistDomains = useMemo(() => {
+    const q = domainSearch.trim().toLowerCase();
+    if (!q) return settings.blacklistDomains;
+    return settings.blacklistDomains.filter((d) => d.toLowerCase().includes(q));
+  }, [domainSearch, settings.blacklistDomains]);
+
+  const handleProbeSingleDomain = async (domain: string) => {
+    setTestingDomain(domain);
+    try {
+      const res = await onTestDomain(domain);
+      setDomainProbeMap((prev) => ({
+        ...prev,
+        [domain]: { ok: res.ok, latencyMs: res.latencyMs },
+      }));
+    } catch {
+      setDomainProbeMap((prev) => ({
+        ...prev,
+        [domain]: { ok: false, latencyMs: null },
+      }));
+    } finally {
+      setTestingDomain(null);
+    }
+  };
 
   useEffect(() => {
     setRemoteUrlDraft(settings.blacklistRemoteUrl || "");
@@ -953,24 +1026,92 @@ export function ProfilesView({
             </p>
           )}
 
-          {/* Domain Chips */}
+          {/* Domain Filter & Chips */}
           {settings.blacklistDomains.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto pt-1">
-              {settings.blacklistDomains.map((d) => (
-                <span
-                  key={d}
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
-                >
-                  {d}
-                  <button
-                    onClick={() => handleRemoveDomain(d)}
-                    className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-                    aria-label={tr(`${d} kaldır`, `Remove ${d}`)}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
+            <div className="space-y-2.5">
+              {settings.blacklistDomains.length >= 6 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={domainSearch}
+                    onChange={(e) => setDomainSearch(e.target.value)}
+                    placeholder={tr(
+                      `Domain ara... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`,
+                      `Filter domains... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`
+                    )}
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                  />
+                  {domainSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setDomainSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto pt-0.5">
+                {filteredBlacklistDomains.map((d) => {
+                  const probe = domainProbeMap[d];
+                  const isTestingThis = testingDomain === d;
+                  return (
+                    <span
+                      key={d}
+                      className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+                    >
+                      <span>{d}</span>
+                      {probe && (
+                        <span
+                          className={`text-[9px] font-semibold px-1 py-0.5 rounded ${
+                            probe.ok
+                              ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                              : "bg-zinc-300 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          {probe.ok
+                            ? probe.latencyMs !== null
+                              ? `${probe.latencyMs}ms`
+                              : "OK"
+                            : tr("Hata", "Fail")}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleProbeSingleDomain(d)}
+                        disabled={testingDomain !== null}
+                        className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer disabled:opacity-40"
+                        title={tr(`${d} erişimini test et`, `Test reachability of ${d}`)}
+                      >
+                        {isTestingThis ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Activity className="w-3 h-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDomain(d)}
+                        className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                        aria-label={tr(`${d} kaldır`, `Remove ${d}`)}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+                {filteredBlacklistDomains.length === 0 && (
+                  <p className="text-[11px] text-zinc-500">
+                    {tr(
+                      "Aramanızla eşleşen alan adı bulunamadı.",
+                      "No domains match your search."
+                    )}
+                  </p>
+                )}
+              </div>
             </div>
           ) : (
             <p className="text-[11px] text-zinc-500">
@@ -1080,6 +1221,35 @@ export function ProfilesView({
                 )}
                 {tr("URL'den Eşitle", "Sync from URL")}
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {tr("Otomatik Uzak Liste Yenileme:", "Auto-Refresh Remote List:")}
+                </span>
+                <select
+                  value={settings.blacklistAutoSyncHours || 0}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      ...settings,
+                      blacklistAutoSyncHours: Number(e.target.value) || 0,
+                    })
+                  }
+                  className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-900 dark:text-zinc-100 cursor-pointer"
+                >
+                  <option value={0}>{tr("Kapalı", "Off")}</option>
+                  <option value={24}>{tr("Günlük (24 saat)", "Daily (24h)")}</option>
+                  <option value={168}>{tr("Haftalık (7 gün)", "Weekly (7d)")}</option>
+                </select>
+              </div>
+              {settings.blacklistLastSyncedAt && (
+                <span className="font-mono text-[10px]">
+                  {tr("Son eşitleme:", "Last synced:")}{" "}
+                  {new Date(settings.blacklistLastSyncedAt).toLocaleString()}
+                </span>
+              )}
             </div>
 
             {blacklistNotice && (

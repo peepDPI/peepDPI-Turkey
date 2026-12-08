@@ -89,6 +89,10 @@ fn default_failover_interval() -> u32 {
     5
 }
 
+fn default_close_behavior() -> String {
+    "tray".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NetworkProfileRule {
@@ -188,6 +192,14 @@ pub struct AppSettings {
     pub blacklist_remote_url: String,
     #[serde(default = "default_true")]
     pub mini_mode_always_on_top: bool,
+    #[serde(default = "default_close_behavior")]
+    pub close_behavior: String, // "tray" | "exit" | "ask"
+    #[serde(default)]
+    pub blacklist_auto_sync_hours: u32, // 0 = off, 24 = daily, 168 = weekly
+    #[serde(default)]
+    pub blacklist_last_synced_at: Option<i64>,
+    #[serde(default = "default_true")]
+    pub health_monitor_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -239,6 +251,10 @@ impl Default for AppSettings {
             failover_interval_minutes: default_failover_interval(),
             blacklist_remote_url: String::new(),
             mini_mode_always_on_top: true,
+            close_behavior: default_close_behavior(),
+            blacklist_auto_sync_hours: 0,
+            blacklist_last_synced_at: None,
+            health_monitor_enabled: true,
         }
     }
 }
@@ -561,6 +577,44 @@ pub struct DiscordRepairReport {
     pub applied_profile_name: Option<String>,
     pub actions_taken: Vec<String>,
     pub endpoints: Vec<DiscordEndpointCheck>,
+    pub recommendation_tr: String,
+    pub recommendation_en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserQuicEntry {
+    pub id: String,
+    pub name: String,
+    pub installed: bool,
+    pub quic_disabled: bool,
+    pub registry_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserQuicStatus {
+    pub browsers: Vec<BrowserQuicEntry>,
+    pub any_disabled: bool,
+    pub all_installed_disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceCheckItem {
+    pub id: String,
+    pub label: String,
+    pub ok: bool,
+    pub latency_ms: Option<u64>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscordVoiceReport {
+    pub checked_at: String,
+    pub overall_ok: bool,
+    pub checks: Vec<VoiceCheckItem>,
     pub recommendation_tr: String,
     pub recommendation_en: String,
 }
