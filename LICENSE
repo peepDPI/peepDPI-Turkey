@@ -1,9 +1,35 @@
 peepDPI — SOURCE-AVAILABLE / ALL RIGHTS RESERVED LICENSE
 peepDPI — KAYNAK ERİŞİLEBİLİR / TÜM HAKLARI SAKLIDIR LİSANSI
 
-Copyright (c) 2026 Emir Can (1emircanturan)
+Copyright (c) 2026 Emir Can (peepDPI / 1emircanturan)
 Repository: https://github.com/peepDPI/peepDPI-Turkey
 All Rights Reserved. / Tüm Hakları Saklıdır.
+
+================================================================================
+IN SHORT / KISACA
+(This summary is for convenience only and is not part of the license terms.
+ The full terms below apply. / Bu özet yalnızca kolaylık içindir ve lisans
+ koşullarının parçası değildir; geçerli olan aşağıdaki tam metindir.)
+================================================================================
+
+  YOU MAY / YAPABİLİRSİNİZ
+  + Use the official downloads for free, for personal non-commercial use.
+    Resmi indirme dosyalarını kişisel ve ticari olmayan amaçla ücretsiz kullanmak.
+  + Read the source code to check what the app does.
+    Uygulamanın ne yaptığını görmek için kaynak kodu incelemek.
+
+  YOU MAY NOT, WITHOUT WRITTEN PERMISSION / YAZILI İZİN OLMADAN YAPAMAZSINIZ
+  - Copy, re-upload or share the app or its code elsewhere.
+    Uygulamayı veya kodunu kopyalamak, başka yerlere yüklemek ya da paylaşmak.
+  - Modify it, rebrand it or publish your own version.
+    Değiştirmek, yeniden markalamak veya kendi sürümünüzü yayımlamak.
+  - Use it for anything commercial.
+    Herhangi bir ticari amaçla kullanmak.
+
+  Bundled open-source parts (GoodbyeDPI, WinDivert, uthash, getline) keep their
+  own licenses. / Pakete dahil açık kaynak bileşenler kendi lisanslarına tabidir.
+
+  Contact for permission / İzin için iletişim: info@peepdpi.com
 
 ================================================================================
 ENGLISH — LICENSE TERMS
