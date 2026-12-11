@@ -262,31 +262,58 @@ fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
             continue;
         }
         let mut parts = trimmed.split_whitespace();
-        let hash = parts.next()?;
-        let file = parts.next()?.trim_start_matches('*');
-        if file.eq_ignore_ascii_case(asset_name) && hash.len() == 64 {
+        let (Some(hash), Some(file)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let file = file.trim_start_matches('*');
+        if file.eq_ignore_ascii_case(asset_name)
+            && hash.len() == 64
+            && hash.chars().all(|c| c.is_ascii_hexdigit())
+        {
             return Some(hash.to_lowercase());
         }
     }
     None
 }
 
+/// Checks a downloaded installer's SHA-256 against the release's `SHA256SUMS.txt`.
+/// Fails closed: a missing entry is treated exactly like a mismatch.
+fn verify_against_sums(sums_text: &str, asset_name: &str, actual_hash: &str) -> Result<(), String> {
+    let expected_hash = parse_expected_sha256(sums_text, asset_name).ok_or_else(|| {
+        format!(
+            "SHA256SUMS.txt içinde {asset_name} için geçerli bir SHA-256 kaydı yok. Kurulum güvenlik nedeniyle iptal edildi."
+        )
+    })?;
+    if !expected_hash.eq_ignore_ascii_case(actual_hash) {
+        return Err(format!(
+            "SHA-256 doğrulaması başarısız! Dosya bozulmuş veya değiştirilmiş olabilir. Beklenen: {}, Hesaplanan: {}. Kurulum güvenlik nedeniyle iptal edildi.",
+            &expected_hash[..12],
+            actual_hash.get(..12).unwrap_or(actual_hash)
+        ));
+    }
+    Ok(())
+}
+
+/// Downloads the installer and verifies it against `SHA256SUMS.txt`.
+/// Returns the installer path and its verified SHA-256; any missing or
+/// failed integrity check is an error, so callers never run an unverified file.
 pub async fn download_installer(
     app: &AppHandle,
     download_url: &str,
     asset_name: &str,
     checksum_url: Option<&str>,
-) -> Result<(PathBuf, Option<String>, bool), String> {
+) -> Result<(PathBuf, String), String> {
     let allowed_prefix = format!(
         "https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/"
     );
     if !download_url.starts_with(&allowed_prefix) {
         return Err("Yalnızca resmi peepDPI GitHub Releases bağlantıları indirilebilir.".into());
     }
-    if let Some(cs_url) = checksum_url {
-        if !cs_url.starts_with(&allowed_prefix) {
-            return Err("Geçersiz SHA256SUMS.txt bağlantı kaynağı.".into());
-        }
+    let cs_url = checksum_url.ok_or_else(|| {
+        "Bu sürümde SHA256SUMS.txt bulunamadı; doğrulanamayan güncelleme kurulmaz. Lütfen kurulum dosyasını GitHub Releases sayfasından elle indirip doğrulayın.".to_string()
+    })?;
+    if !cs_url.starts_with(&allowed_prefix) {
+        return Err("Geçersiz SHA256SUMS.txt bağlantı kaynağı.".into());
     }
 
     let safe_name: String = asset_name
@@ -295,6 +322,31 @@ pub async fn download_installer(
         .collect();
     if !safe_name.to_lowercase().ends_with(".exe") {
         return Err("Güncelleme dosyası geçerli bir .exe kurulum paketi değil.".into());
+    }
+
+    let client = build_client(300)?;
+
+    // Fetch the checksum list before the installer so a release without a
+    // usable SHA256SUMS.txt is rejected without downloading anything.
+    let cs_resp = client
+        .get(cs_url)
+        .send()
+        .await
+        .map_err(|e| format!("SHA256SUMS.txt indirilemedi: {e}"))?;
+    if !cs_resp.status().is_success() {
+        return Err(format!(
+            "SHA256SUMS.txt indirilemedi (HTTP {}). Kurulum güvenlik nedeniyle iptal edildi.",
+            cs_resp.status().as_u16()
+        ));
+    }
+    let sums_text = cs_resp
+        .text()
+        .await
+        .map_err(|e| format!("SHA256SUMS.txt okunamadı: {e}"))?;
+    if parse_expected_sha256(&sums_text, asset_name).is_none() {
+        return Err(format!(
+            "SHA256SUMS.txt içinde {asset_name} için geçerli bir SHA-256 kaydı yok. Kurulum güvenlik nedeniyle iptal edildi."
+        ));
     }
 
     let update_dir = std::env::temp_dir().join("peepDPI-update");
@@ -313,7 +365,6 @@ pub async fn download_installer(
         },
     );
 
-    let client = build_client(300)?;
     let mut resp = client
         .get(download_url)
         .send()
@@ -377,42 +428,20 @@ pub async fn download_installer(
 
     let digest = hasher.finalize();
     let actual_hash: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    let mut verified = false;
 
-    if let Some(cs_url) = checksum_url {
-        let _ = app.emit(
-            "update-download-progress",
-            UpdateDownloadProgress {
-                downloaded,
-                total: total.or(Some(downloaded)),
-                percent: 100.0,
-                status: "SHA-256 bütünlüğü doğrulanıyor...".into(),
-            },
-        );
+    let _ = app.emit(
+        "update-download-progress",
+        UpdateDownloadProgress {
+            downloaded,
+            total: total.or(Some(downloaded)),
+            percent: 100.0,
+            status: "SHA-256 bütünlüğü doğrulanıyor...".into(),
+        },
+    );
 
-        let cs_resp = client
-            .get(cs_url)
-            .send()
-            .await
-            .map_err(|e| format!("SHA256SUMS.txt indirilemedi: {e}"))?;
-
-        if cs_resp.status().is_success() {
-            let sums_text = cs_resp
-                .text()
-                .await
-                .map_err(|e| format!("SHA256SUMS.txt okunamadı: {e}"))?;
-            if let Some(expected_hash) = parse_expected_sha256(&sums_text, asset_name) {
-                if expected_hash != actual_hash {
-                    let _ = tokio::fs::remove_file(&dest_path).await;
-                    return Err(format!(
-                        "SHA-256 doğrulaması başarısız! Dosya bozulmuş veya değiştirilmiş olabilir. Beklenen: {}, Hesaplanan: {}. Kurulum güvenlik nedeniyle iptal edildi.",
-                        &expected_hash[..12],
-                        &actual_hash[..12]
-                    ));
-                }
-                verified = true;
-            }
-        }
+    if let Err(e) = verify_against_sums(&sums_text, asset_name, &actual_hash) {
+        let _ = tokio::fs::remove_file(&dest_path).await;
+        return Err(e);
     }
 
     let _ = app.emit(
@@ -421,15 +450,11 @@ pub async fn download_installer(
             downloaded,
             total: total.or(Some(downloaded)),
             percent: 100.0,
-            status: if verified {
-                "SHA-256 doğrulandı — otomatik güncelleniyor ve yeniden başlatılıyor...".into()
-            } else {
-                "Otomatik güncelleniyor ve yeniden başlatılıyor...".into()
-            },
+            status: "SHA-256 doğrulandı — otomatik güncelleniyor ve yeniden başlatılıyor...".into(),
         },
     );
 
-    Ok((dest_path, Some(actual_hash), verified))
+    Ok((dest_path, actual_hash))
 }
 
 fn encode_base64(bytes: &[u8]) -> String {
@@ -701,6 +726,47 @@ mod tests {
             parse_expected_sha256(&with_bom, "peepDPI_1.0.2_x64-setup.exe"),
             Some(hash.to_string())
         );
+    }
+
+    const SAMPLE_HASH: &str = "fcfb2e84f49b2ba2cca5369a8d099db3db7a208668252b51d643b76750395224";
+    const SAMPLE_ASSET: &str = "peepDPI_1.0.2_x64-setup.exe";
+
+    #[test]
+    fn test_parse_expected_sha256_skips_malformed_lines() {
+        let sums = format!("garbage\nzzzz  {SAMPLE_ASSET}\n{SAMPLE_HASH} *{SAMPLE_ASSET}\n");
+        assert_eq!(
+            parse_expected_sha256(&sums, SAMPLE_ASSET),
+            Some(SAMPLE_HASH.to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_expected_sha256_rejects_non_hex() {
+        let bad = "g".repeat(64);
+        assert_eq!(
+            parse_expected_sha256(&format!("{bad}  {SAMPLE_ASSET}\n"), SAMPLE_ASSET),
+            None
+        );
+    }
+
+    #[test]
+    fn test_verify_against_sums_accepts_match() {
+        let sums = format!("{}  {SAMPLE_ASSET}\n", SAMPLE_HASH.to_uppercase());
+        assert!(verify_against_sums(&sums, SAMPLE_ASSET, SAMPLE_HASH).is_ok());
+    }
+
+    #[test]
+    fn test_verify_against_sums_rejects_mismatch() {
+        let sums = format!("{SAMPLE_HASH}  {SAMPLE_ASSET}\n");
+        let other = "0".repeat(64);
+        assert!(verify_against_sums(&sums, SAMPLE_ASSET, &other).is_err());
+    }
+
+    #[test]
+    fn test_verify_against_sums_rejects_missing_entry() {
+        let sums = format!("{SAMPLE_HASH}  some-other-file.exe\n");
+        assert!(verify_against_sums(&sums, SAMPLE_ASSET, SAMPLE_HASH).is_err());
+        assert!(verify_against_sums("", SAMPLE_ASSET, SAMPLE_HASH).is_err());
     }
 
     #[test]

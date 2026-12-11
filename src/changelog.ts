@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.9";
+export const APP_VERSION = "1.1.0";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -9,6 +9,33 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.1.0",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.1.0 — Safer Automatic Updates"
+      : "peepDPI v1.1.0 — Daha Güvenli Otomatik Güncelleme",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Safer automatic updates:** peepDPI now installs an update only after confirming that the downloaded file exactly matches the official checksum published with the release. If this check can't be completed, the update is cancelled and nothing is installed. You can always download the new version manually from the Releases page.",
+          "- **Extra protection for the app window:** The interface can only load peepDPI's own built-in files and can't connect to outside websites, which adds another layer of protection against malicious content.",
+          "- **Clearer update messages:** If an update can't be verified, you'll see a short explanation, and the same message is saved in Diagnostics & Logs.",
+          "",
+          "Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Daha güvenli otomatik güncelleme:** peepDPI artık bir güncellemeyi, indirilen dosyanın sürümle birlikte yayımlanan resmi doğrulama koduyla birebir aynı olduğunu kontrol ettikten sonra kurar. Bu kontrol yapılamazsa güncelleme iptal edilir ve hiçbir şey kurulmaz. Yeni sürümü her zaman Releases sayfasından elle de indirebilirsiniz.",
+          "- **Uygulama penceresine ek koruma:** Arayüz yalnızca peepDPI'ın kendi dosyalarını yükleyebilir ve dış sitelere bağlanamaz. Bu, zararlı içeriğe karşı ek bir güvenlik katmanı sağlar.",
+          "- **Daha anlaşılır güncelleme mesajları:** Bir güncelleme doğrulanamazsa nedenini kısaca görürsünüz; aynı mesaj Tanı & Loglar ekranına da kaydedilir.",
+          "",
+          "Ayarlarınız, profilleriniz ve Blacklist listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-12T09:00:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.0`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.9",
     name: IS_GLOBAL_EDITION

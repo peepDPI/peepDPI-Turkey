@@ -1941,34 +1941,30 @@ async fn download_and_install_update(
         format!("Güncelleme indiriliyor: {asset_name}"),
     );
 
-    let (installer_path, hash_opt, verified) =
-        updater::download_installer(&app, &download_url, &asset_name, checksum_url.as_deref())
-            .await?;
+    let (installer_path, verified_hash) = match updater::download_installer(
+        &app,
+        &download_url,
+        &asset_name,
+        checksum_url.as_deref(),
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(e) => {
+            state.push_log(&app, "error", "Güncelleme", e.clone());
+            return Err(e);
+        }
+    };
 
-    if verified {
-        state.push_log(
-            &app,
-            "success",
-            "Güncelleme",
-            format!(
-                "SHA-256 doğrulaması başarılı ({}...). Otomatik güncelleme başlatılıyor ve uygulama yeniden başlatılacak.",
-                hash_opt
-                    .as_deref()
-                    .map(|h| &h[..12])
-                    .unwrap_or("ok")
-            ),
-        );
-    } else {
-        state.push_log(
-            &app,
-            "info",
-            "Güncelleme",
-            format!(
-                "İndirme tamamlandı, otomatik güncelleme başlatılıyor: {}",
-                installer_path.display()
-            ),
-        );
-    }
+    state.push_log(
+        &app,
+        "success",
+        "Güncelleme",
+        format!(
+            "SHA-256 doğrulaması başarılı ({}...). Otomatik güncelleme başlatılıyor ve uygulama yeniden başlatılacak.",
+            &verified_hash[..12]
+        ),
+    );
 
     let was_instant_running = {
         let guard = state.process.lock().await;

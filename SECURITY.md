@@ -6,7 +6,8 @@ Aşağıdaki **peepDPI** sürümleri aktif güvenlik ve bütünlük güncellemel
 
 | Sürüm | Güvenlik Desteği |
 | --- | --- |
-| `1.0.x` (En güncel sürüm) | :white_check_mark: Destekleniyor |
+| `1.1.x` (En güncel sürüm) | :white_check_mark: Destekleniyor |
+| `1.0.x` | :x: Lütfen v1.1.0 veya üstüne güncelleyin |
 | `< 1.0.0` | :x: Desteklenmiyor |
 
 Her zaman [GitHub Releases](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) üzerinden en güncel sürümü kullanmanız önerilir.
@@ -40,7 +41,7 @@ Raporunuzda mümkünse şu bilgileri paylaşın:
 
 - **Sıfır Telemetri:** Uygulama arka planda hiçbir kullanım verisi, analitik, IP adresi, cihaz kimliği veya otomatik çökme raporu toplamaz ve hiçbir üçüncü taraf sunucuya göndermez.
 - **İsteğe Bağlı Hata Bildirimi:** Uygulama içi **Hata Bildir** menüsü hiçbir veriyi arka planda göndermez; yalnızca kullanıcının açık onayıyla, ön izlemeli olarak GitHub üzerinde açılır. Sistem tanısı ve hata logları varsayılan olarak kapalıdır ve Windows kullanıcı adı yolları (`C:\Users\<USER>`) otomatik olarak anonimleştirilir.
-- **SHA-256 Doğrulamalı Güncellemeler:** Uygulama içi güncelleyici yalnızca resmi `https://github.com/peepDPI/peepDPI-Turkey/releases/download/` kaynağını kabul eder ve indirilen kurulum paketini `SHA256SUMS.txt` ile doğrulamadan çalıştırmaz.
+- **SHA-256 Doğrulamalı Güncellemeler:** Uygulama içi güncelleyici yalnızca resmi `https://github.com/peepDPI/peepDPI-Turkey/releases/download/` kaynağını kabul eder ve indirilen kurulum paketini `SHA256SUMS.txt` ile doğrulamadan çalıştırmaz. v1.1.0 itibarıyla `SHA256SUMS.txt` eksik, okunamaz veya kurulum dosyası için kayıt içermiyorsa güncelleme iptal edilir ve hiçbir dosya çalıştırılmaz.
 - **Girdi Doğrulama ve Komut Güvenliği:** Özel profil parametreleri ve alan adı (`--blacklist`) girdileri komut enjeksiyonu ve tehlikeli karakterlere karşı sıkı biçimde doğrulanır; dış süreçler kabuk araya girmeden doğrudan çalıştırılır.
 - **Onaylı Sistem Değişiklikleri:** Windows Defender dışlama yardımcısı yalnızca doğrulanmış `goodbyedpi.exe` / `WinDivert` çekirdek klasörü üzerinde ve açık kullanıcı onayıyla çalışır; Windows 11 Şifreli DNS (DoH) ve Acil Ağ Kurtarma işlemleri yalnızca kullanıcı tetiklediğinde uygulanır.
 - **Açık Kaynaklı Çekirdek Bileşenler:** Paketle gelen `goodbyedpi.exe` (Apache-2.0) ve `WinDivert` (LGPL-3.0) ikilileri açık kaynaklıdır; lisans ayrıntıları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasındadır.

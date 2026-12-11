@@ -2,20 +2,17 @@
   <img src="./src/assets/peeplogo.png" alt="peepDPI Logo" width="112" height="112" />
   <h1>peepDPI</h1>
   <p>
-    <strong>Türkiye için modern, minimalist siyah-beyaz Rust &amp; Tauri masaüstü DPI atlatma uygulaması.</strong>
-  </p>
-  <p>
-    🌍 <em>Looking for the international English edition? Check out <a href="https://github.com/peepDPI/peepDPI-Global"><strong>peepDPI-Global</strong></a>!</em>
+    <strong>Erişim engeli olan siteleri ve uygulamaları Windows'ta tek tıkla açın. VPN yok, hız kaybı yok.</strong>
   </p>
   <p>
     <a href="https://github.com/peepDPI/peepDPI-Turkey/releases/latest">
-      <img src="https://img.shields.io/github/v/release/peepDPI/peepDPI-Turkey?style=flat-square&color=000000&label=S%C3%BCr%C3%BCm" alt="Latest Release" />
+      <img src="https://img.shields.io/github/v/release/peepDPI/peepDPI-Turkey?style=flat-square&color=000000&label=%C4%B0ndir" alt="Son sürümü indir" />
     </a>
-    <img src="https://img.shields.io/badge/Platform-Windows%20x64-18181b?style=flat-square" alt="Windows x64" />
-    <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%20v2-18181b?style=flat-square" alt="Rust + Tauri v2" />
-    <a href="./LICENSE">
-      <img src="https://img.shields.io/badge/Lisans-All%20Rights%20Reserved%20(View--Only)-18181b?style=flat-square" alt="License" />
-    </a>
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(64--bit)-18181b?style=flat-square" alt="Windows 10 / 11" />
+    <img src="https://img.shields.io/badge/Telemetri-Yok-18181b?style=flat-square" alt="Telemetri yok" />
+  </p>
+  <p>
+    <a href="https://peepdpi.com">peepdpi.com</a> · Türkiye dışındaysanız <a href="https://github.com/peepDPI/peepDPI-Global"><strong>peepDPI Global</strong></a> sürümünü kullanın.
   </p>
   <br />
   <picture>
@@ -29,99 +26,142 @@
 
 ## peepDPI Nedir?
 
-**peepDPI**, Türkiye'deki internet servis sağlayıcılarının (ISS) uyguladığı **DPI (Derin Paket İnceleme)** ve **DNS zorlamasını** atlatan GoodbyeDPI Türkiye (`0.2.3rc3-turkey`) motorunu siyah CMD pencereleriyle uğraşmadan tek tıkla yönetmenizi sağlayan yerel bir Windows masaüstü uygulamasıdır.
+Türkiye'deki internet servis sağlayıcıları Discord, Roblox, Pastebin gibi bazı siteleri ve uygulamaları engelliyor. Bunu trafiğinizi inceleyerek yapıyorlar (bu yönteme *DPI* deniyor). peepDPI, bağlantınızın bu filtreye nasıl göründüğünü doğrudan kendi bilgisayarınızda değiştirir ve engellenen siteler yeniden açılır.
 
-> **Önemli:** peepDPI bir **VPN değildir**. İnternet hızınızı düşürmez ve oyunlarda gecikmeye (ping artışına) yol açmaz.
+- **VPN değildir.** Trafiğiniz başka birinin sunucusuna gitmez; internet hızınız ve oyunlardaki ping'iniz değişmez.
+- **Tek tık yeter.** **Bağlan**'a basın. Bir site hâlâ açılmıyorsa uygulama profilleri sizin hattınızda deneyip en iyi çalışanı bulur.
+- **Takip yok.** peepDPI hiçbir kullanım verisi toplamaz.
 
----
-
-## Ekran Görüntüleri
-
-| Kontrol Paneli (Koyu Mod) | Kontrol Paneli (Açık Mod) |
-| :---: | :---: |
-| ![Kontrol Paneli Koyu Mod](./docs/screenshots/dashboard-dark.png) | ![Kontrol Paneli Açık Mod](./docs/screenshots/dashboard-light.png) |
-
-| Profiller, Özel Parametreler & DNS | Çoklu Hedef & Özel Profil Testi |
-| :---: | :---: |
-| ![Profiller ve DNS](./docs/screenshots/profiles-dark.png) | ![Otomatik Profil Testi](./docs/screenshots/autotest-dark.png) |
-
-| Windows 11 Şifreli DNS (DoH) | Tanı, Defender Yardımcısı & Acil Kurtarma |
-| :---: | :---: |
-| ![Windows 11 Şifreli DNS](./docs/screenshots/adapter-dns-dark.png) | ![Tanı ve Acil Kurtarma](./docs/screenshots/diagnostics-dark.png) |
-
-| Otomasyon, Global Kısayol & Ağ Yenileme | Ayar Yedekleme (JSON) & Fabrika Sıfırlama |
-| :---: | :---: |
-| ![Otomasyon ve Global Kısayol](./docs/screenshots/settings-dark.png) | ![Ayar Yedekleme ve Sıfırlama](./docs/screenshots/settings-backup-dark.png) |
-
-| Temiz Sürüm Notları Görüntüleyicisi | Hata Bildir (Sıfır Telemetri) |
-| :---: | :---: |
-| ![Sürüm Notları](./docs/screenshots/changelog-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
-
----
-
-## Özellikler
-
-- **Tek Örnek Kilidi (Single-Instance), Zengin Sistem Tepsisi & Canlı Sağlık Monitörü (`v1.0.9`):** Uygulama sistem tepsisindeyken tekrar açıldığında çoğalmak yerine mevcut pencereyi anında öne getirir ve çıkışta hayalet ikon bırakmaz; sol tıkla pencereyi aç/gizle, sağ tık menüsünden Mini-Widget ve Hızlı Bağlantı Testi, 3 seçenekli kapanış davranışı (`Tepsi / Her Zaman Sor / Kapat`) ve Kontrol Panelinde canlı monokrom ping grafiği + günlük koruma süresi.
-- **Discord Ses (RTC) Teşhisi & Tarayıcı QUIC (HTTP/3) Optimizasyonu (`v1.0.9`):** Voice Gateway, Media, Ses Sunucusu DNS ve gerçek UDP STUN (RFC 5389) testiyle ses kanalı kopmalarını teşhis eder; Chrome, Edge, Brave, Opera ve Vivaldi için tek tıkla geri alınabilir `QuicAllowed = 0` politikası sunar.
-- **Minimalist Siyah & Beyaz Tasarım, Özel Başlık Çubuğu, Kompakt Mini-Widget, Tam TR/EN Dil Desteği & Pencere Konumu Hatırlama:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu; başlık çubuğundan tek tıkla açılan her zaman üstte sabitlenebilir (`Always-on-Top`) `360×192` **Mini-Widget modu**, Türkçe / İngilizce (`TR / EN / Sistem`) anında dil geçişi ve çoklu monitör güvenli pencere boyutu/konumu hatırlama.
-- **Wi-Fi / Ağ Bazlı Otomatik Profil Kuralları, Uygulama Algılayıcı (Process Watcher) & Akıllı Yedek Profil (Smart Failover):** Bağlandığınız Wi-Fi (SSID) veya Ethernet ağına göre otomatik profil geçişi/durdurma (`*` joker karakter destekli); yerel Win32 API üzerinden `discord.exe` / `robloxplayerbeta.exe` açılınca otomatik başlatma ve `vgc.exe` / `VALORANT` / `faceitclient.exe` gibi oyun/anti-cheat çalışırken korumayı geçici duraklatma veya Blacklist moduna alma; bağlantı düşerse yedek profil zincirinizdeki çalışan ilk profile otomatik geçme (Smart Failover).
-- **Tek Tık "Discord Update Failed" Teşhis & Onarım Aracı:** `discord.com`, `updates.discord.com`, `gateway.discord.gg` ve `cdn.discordapp.com` uç noktalarını paralel yoklar; DNS önbelleğini temizler, çakışan süreçleri kapatır ve Discord güncelleyicisiyle çalışan profili otomatik doğrulayıp aktif eder.
-- **İsteğe Bağlı İSS Algılama & Akıllı Profil Önerisi:** Sıfır telemetri ilkesiyle yalnızca siz tıkladığınızda internet servis sağlayıcınızı (Türk Telekom, Turkcell Superonline, TurkNet, Vodafone, Kablonet vb.) algılar ve hattınız için en uyumlu başlangıç profilini tek tıkla seçmenizi sağlar.
-- **DNS Hız Testi (DNS Benchmark):** Cloudflare (`1.1.1.1`), Yandex (`77.88.8.8:1253` & `:53`), Google (`8.8.8.8`), AdGuard (`94.140.14.14`) ve Quad9 (`9.9.9.9`) gecikmelerini paralel ölçüp en hızlı DNS sunucusunu tek tıkla Windows 11 DoH, Adaptör DNS veya Dahili DNS olarak uygular.
-- **3 Adımlı İlk Kurulum Sihirbazı:** İlk açılışta (ve istenirse Ayarlar'dan tekrar açılabilen) ortam kontrolü, çoklu hedef otomatik profil testi ve isteğe bağlı başlangıç/DoH ayarlarıyla 1 dakikada bağlantı rehberi.
-- **7 Hazır Türkiye & Superonline Profili + Özel Profil Oluşturucu:** Standart Türkiye + Alternatif 1–6 profillerinin yanı sıra kendi parametrelerinizle özel profiller oluşturup yönetebilirsiniz.
-- **Domain Listesi / Blacklist (`--blacklist`), `.txt` İçe/Dışa Aktarım & Uzak HTTPS Liste Eşitleme:** Yalnızca seçili alan adlarına DPI atlatma uygular; hazır **Discord, Roblox, Pastebin & Medya** paketleri, `.txt` içe/dışa aktarım ve herkese açık HTTPS domain listelerinden tek tıkla birleştirme/güncelleme.
-- **Dahili DNS Yönlendirme Seçici:** Yandex DNS (Port 1253 — varsayılan), Cloudflare, Google, AdGuard veya Özel IPv4/IPv6 + Port.
-- **İki Çalışma Modu & Akıllı Otomasyon:**
-  - **Anlık Mod + Dinamik Sistem Tepsisi İkonu & Global Kısayol:** Gizli süreçle çalışır; tepsi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı değişir. Özelleştirilebilir global kısayolla (varsayılan `Ctrl+Alt+P`) pencere arka plandayken tek hamlede bağlanıp kesebilirsiniz.
-  - **UAC'siz Başlangıç, Watchdog, Uyku/Ağ Otomatik Yenileme & Bildirimler:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, motor beklenmedik kapanırsa Watchdog ile toparlar, bilgisayar uykudan uyandığında veya Wi-Fi/Ethernet ağı değiştiğinde WinDivert filtresini otomatik tazeler ve isteğe bağlı Windows bildirimleriyle haber verir.
-  - **Windows Servisi Modu:** Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirerek otomatik başlayan servis kurar; klasör taşınsa dahi servis bozulmaz. Tek tıkla `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tamamen temizler.
-- **Ayarları Yedekle / Geri Yükle (JSON) & Fabrika Ayarlarına Sıfırlama:** Tüm özel profilleri, Blacklist listesini, DNS ve global kısayol tercihlerini tek `.json` dosyası olarak dışa/içe aktarabilir (güvenlik doğrulamalı) ve onaylı tek tıkla fabrika varsayılanlarına dönebilirsiniz.
-- **Çoklu Hedef & Özel Profil Destekli Akıllı Profil Testi:** Hazır ve özel profilleri sırayla başlatıp seçtiğiniz birden fazla hedefe (Discord, Roblox, Pastebin, YouTube, GitHub veya özel URL'ler) paralel bağlanarak en yüksek skorlu ve en hızlı profili bulur.
-- **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
-- **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
-- **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
-- **Temiz Sürüm Notları Görüntüleyicisi & Otomatik Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, tüm ayar ve profilleriniz korunarak otomatik güncellenir ve yeniden başlatılır.
-
----
-
-## Dokümantasyon, Güvenlik ve Hata Bildirimi
-
-- **Wiki Rehberi:** Kurulum, ISS profilleri, Blacklist/DNS ve sorun giderme için **[peepDPI Wiki](https://github.com/peepDPI/peepDPI-Turkey/wiki)** sayfasına (veya depo içindeki [wiki/](./wiki/Home.md) klasörüne) bakınız.
-- **Güvenlik Politikası:** Güvenlik açıklarını herkese açık Issue yerine özel bildirim kanalından iletmek için **[SECURITY.md](./SECURITY.md)** dosyasını inceleyiniz.
-- **Hata Bildirimi:** Bu depoda yalnızca **peepDPI uygulaması içindeki "Hata Bildir"** menüsünden oluşturulan hata raporları kabul edilir; dışarıdan manuel açılan kayıtlar otomatik olarak kapatılır.
+Türk Telekom, Turkcell Superonline, TurkNet, Vodafone ve Kablonet için hazır profillerle gelir.
 
 ---
 
 ## İndirme ve Kurulum
 
-Resmi kurulum dosyalarını **yalnızca** GitHub Releases sayfasından indirin:
+1. **[Son sürüm sayfasına](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)** gidip **`peepDPI_1.1.0_x64-setup.exe`** dosyasını indirin.
+2. Dosyayı çalıştırın ve kurulum sihirbazını takip edin.
+3. **peepDPI**'ı açın. Windows yönetici izni isterse **Evet**'e tıklayın; peepDPI ağ bağlantınızla çalışabilmek için bu izne ihtiyaç duyar.
+4. 3 adımlı karşılama sihirbazı sisteminizi kontrol eder ve size uygun profili seçmenize yardım eder. İsterseniz doğrudan **Bağlan**'a da basabilirsiniz.
 
-👉 **[En Son Sürümü İndir (Releases)](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)**
+**Kurulum yapmak istemiyor musunuz?** **`peepDPI_1.1.0_x64_portable.zip`** dosyasını indirin, bir klasöre çıkarın ve `peepdpi.exe`'yi yönetici olarak çalıştırın.
 
-- **Kurulum Paketi (Önerilen):** `peepDPI_x.x.x_x64-setup.exe` — Türkçe kurulum sihirbazıyla `Program Files` altına kurar.
-- **Taşınabilir Sürüm (Portable):** `peepDPI_x.x.x_x64_portable.zip` — Kurulum yapmadan klasöre çıkarıp `peepdpi.exe` dosyasını çalıştırabilirsiniz.
-- **Bütünlük Doğrulama:** Her sürümle birlikte `SHA256SUMS.txt` yayımlanır.
+> peepDPI'ı yalnızca bu GitHub sayfasından veya [peepdpi.com](https://peepdpi.com) adresinden indirin. Başka sitelerdeki kopyalar değiştirilmiş olabilir.
 
-> **Yönetici Yetkisi (UAC):** WinDivert çekirdek sürücüsü ve Windows servis yönetimi nedeniyle uygulama Yönetici yetkisi gerektirir.
+<details>
+<summary><b>İsteğe bağlı: İndirdiğiniz dosyanın orijinal olduğunu kontrol edin</b></summary>
+
+Her sürümle birlikte bir `SHA256SUMS.txt` dosyası yayımlanır. İndirilenler klasöründe PowerShell açıp şunu çalıştırın:
+
+```powershell
+Get-FileHash .\peepDPI_1.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+Çıkan kod, `SHA256SUMS.txt` içindeki ilgili satırla aynı olmalıdır.
+</details>
 
 ---
 
-## Sık Karşılaşılan Durumlar
+## Neler Yapabilirsiniz?
 
-- **Antivirüs / Windows Defender Yanlış Alarmı (False Positive):** `WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketleriyle çalıştığı için bazı antivirüsler uyarı verebilir. Dosyalar açık kaynaklıdır ve bu depoda incelemeye açıktır. Gerekirse kurulum klasörünü dışlamalara ekleyebilirsiniz.
-- **Kaspersky Uyumsuzluğu:** Kaspersky antivirüs yazılımı (devre dışı bırakılsa bile) WinDivert trafiğini engelleyebilir. peepDPI içindeki **Tanı & Loglar** sekmesi bu durumu otomatik tespit edip uyarır.
-- **Bazı Sitelerde Yavaşlama:** TTL kullanan profillerde yavaşlama yaşarsanız TTL içermeyen **Alternatif 2** veya **Alternatif 4** profillerini seçebilir ya da **Otomatik Test** sekmesini çalıştırabilirsiniz.
+**Kolayca bağlanın**
+- Tek tıkla, sistem tepsisinden ya da her yerden **Ctrl+Alt+P** ile bağlanıp bağlantıyı kesin (kısayolu değiştirebilirsiniz).
+- Tüm pencere açık kalmasın istiyorsanız her zaman üstte duran küçük **Mini-Widget**'ı kullanın.
+- Windows açılırken sistem tepsisinde sessizce başlasın.
+
+**Hattınızda çalışanı bulun**
+- **7 hazır Türkiye ve Superonline profili** ve kendi oluşturacağınız özel profiller.
+- **Otomatik Test**, profilleri seçtiğiniz sitelerde (Discord, Roblox, YouTube vb.) dener ve en hızlı çalışanı önerir.
+- **İSS'mi Algıla**, internet sağlayıcınıza göre iyi bir başlangıç profili önerir. Yalnızca siz tıkladığınızda çalışır ve IP adresiniz kaydedilmez.
+
+**Daha hızlı ve gizli DNS**
+- **DNS hız testi**, popüler DNS servislerini (Yandex, Cloudflare, Google, AdGuard, Quad9) ölçer ve en hızlısını sizin için uygular.
+- Windows 11'de tek tıkla **Şifreli DNS (DoH)**: sağlayıcınız hangi siteleri aradığınızı göremez.
+
+**Yalnızca gereken yerde kullanın**
+- **Blacklist modu** peepDPI'ı sadece seçtiğiniz sitelere (ör. Discord, Roblox) uygular; banka ve e-Devlet gibi siteler etkilenmez. Hazır listeler var, kendi listenizi de ekleyebilirsiniz.
+
+**Arka planda kendi kendine çalışır**
+- **Ağ kuralları**: Bağlandığınız Wi-Fi'a ya da ağa göre profili otomatik değiştirir veya peepDPI'ı kapatır.
+- **Uygulama kuralları**: Discord gibi bir uygulamayı açtığınızda peepDPI'ı başlatır; VALORANT veya FACEIT gibi hile koruması olan oyunlar açıkken duraklatır.
+- **Otomatik toparlanma**: Bağlantı koparsa kendini yeniden başlatır, yedek profile geçer; bilgisayar uykudan uyandığında veya ağ değiştiğinde yeniden bağlanır.
+
+**Sorunları hızla çözün**
+- **Discord onarımı**: Sık görülen "Discord update failed" hatasını tek tıkla düzeltir.
+- **Discord ses kontrolü**: Ses kanalının neden "RTC Bağlanıyor"da takıldığını bulur.
+- **Acil Ağ Kurtarma**: İnternetiniz çalışmazsa peepDPI'ın yaptığı tüm değişiklikleri tek adımda geri alır.
+- Tüm ayarlarınızı bir dosyaya yedekleyip daha sonra geri yükleyebilirsiniz.
+
+**Güvenle güncelleyin**
+- Yeni sürüm çıktığında peepDPI size haber verir ve kendini güncelleyebilir. **v1.1.0'dan itibaren** güncelleme, indirilen dosya resmi doğrulama koduyla karşılaştırılmadan kurulmaz; kontrol başarısız olursa hiçbir şey kurulmaz.
+
+<details>
+<summary><b>Daha fazla ekran görüntüsü</b></summary>
+
+| Profiller & DNS | Otomatik Test |
+| :---: | :---: |
+| ![Profiller ve DNS](./docs/screenshots/profiles-dark.png) | ![Otomatik Test](./docs/screenshots/autotest-dark.png) |
+
+| Şifreli DNS (DoH) & DNS Hız Testi | Tanı & Acil Kurtarma |
+| :---: | :---: |
+| ![Şifreli DNS](./docs/screenshots/adapter-dns-dark.png) | ![Tanı ve Acil Kurtarma](./docs/screenshots/diagnostics-dark.png) |
+
+| Ayarlar | Ayar Yedekleme |
+| :---: | :---: |
+| ![Ayarlar](./docs/screenshots/settings-dark.png) | ![Ayar Yedekleme](./docs/screenshots/settings-backup-dark.png) |
+
+| Güncelleme Notları | Hata Bildir |
+| :---: | :---: |
+| ![Güncelleme Notları](./docs/screenshots/changelog-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
+</details>
 
 ---
 
-## Lisans ve Telif Hakkı — LÜTFEN OKUYUN
+## Hangi Profili Seçmeliyim?
 
-**Copyright © 2026 Emir Can (`1emircanturan`). Tüm Hakları Saklıdır (All Rights Reserved).**
+Varsayılan **Standart Türkiye** profiliyle başlayın. Bir site hâlâ açılmıyorsa ya da yavaşsa **Otomatik Test**'i çalıştırın, uygulama sizin için seçsin. Kendiniz seçmek isterseniz:
 
-Bu depo **Kaynak Erişilebilir (Source-Available / View-Only)** olarak yayımlanmaktadır:
+| Profil | Ne zaman denemeli? |
+| :--- | :--- |
+| **Standart Türkiye** *(varsayılan)* | Çoğu sağlayıcı için ilk tercih |
+| **Alternatif 1 / 3** (Superonline) | Superonline kullanıyorsanız ve Standart işe yaramıyorsa |
+| **Alternatif 2 / 4** (Superonline, TTL yok) | Diğer profillerde bazı siteler yavaşlıyorsa |
+| **Alternatif 5 / 6** (Agresif mod) | Diğer profiller engeli aşamıyorsa |
 
-- ✅ **İzin Verilenler:** Kaynak kodları güvenlik ve şeffaflık denetimi için okuyabilir; resmi [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) sayfasındaki derlenmiş sürümleri **yalnızca kişisel ve ticari olmayan** amaçla kullanabilirsiniz.
-- ❌ **Kesinlikle Yasak Olanlar:** Telif hakkı sahibinin önceden alınmış açık **yazılı izni olmadan** bu projenin kaynak kodunun, arayüzünün, logosunun veya kurulum dosyalarının **kopyalanması, dağıtılması, yeniden yüklenmesi, değiştirilip yayımlanması (türev ürün / rebrand) veya herhangi bir ticari faaliyette kullanılması KESİNLİKLE YASAKTIR.**
+---
 
-Ayrıntılı Türkçe ve İngilizce lisans metni için **[LICENSE](./LICENSE)** dosyasına, paketle birlikte gelen açık kaynaklı üçüncü parti bileşenler (`GoodbyeDPI` — Apache-2.0, `WinDivert` — LGPL-3.0) için **[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)** dosyasına bakınız.
+## Sık Sorulan Sorular
+
+**Antivirüsüm peepDPI için uyarı veriyor.**
+peepDPI, açık kaynaklı ve yaygın olarak kullanılan WinDivert ağ sürücüsünü kullanır. Ağ trafiğiyle çalıştığı için bazı antivirüsler onu yanlışlıkla işaretleyebilir. **Tanı & Loglar** ekranı, peepDPI'ı Windows Defender dışlamalarına eklemenize yardımcı olur.
+
+**Kaspersky yüklüyken bağlansam da hiçbir şey değişmiyor.**
+Kaspersky, kapalı olsa bile peepDPI'ın kullandığı ağ sürücüsünü engelleyebilir. **Tanı & Loglar** bunu otomatik olarak fark edip sizi uyarır.
+
+**Bazı siteler yavaşladı.**
+**Alternatif 2** veya **Alternatif 4** profiline geçin ya da **Otomatik Test**'i çalıştırın.
+
+**İnternetim çalışmıyor.**
+**Tanı & Loglar** ekranından **Acil Ağ Kurtarma**'yı kullanın. peepDPI'ın yaptığı her değişikliği geri alır.
+
+**Güncelleme "doğrulanamadı" diyor.**
+Güncelleme güvenliğiniz için iptal edildi ve hiçbir şey kurulmadı. Son sürümü [Releases sayfasından](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) elle indirebilirsiniz.
+
+Daha ayrıntılı rehberler için **[peepDPI Wiki](https://github.com/peepDPI/peepDPI-Turkey/wiki)** sayfasına bakabilirsiniz.
+
+---
+
+## Sorun Bildirme
+
+Lütfen uygulama içindeki **Hata Bildir** menüsünü kullanın. Teknik bilgileri sizin yerinize doldurur ve logları yalnızca siz izin verirseniz ekler (Windows kullanıcı adınız otomatik gizlenir). GitHub'da doğrudan açılan kayıtlar otomatik olarak kapatılır.
+
+Bir güvenlik açığı mı buldunuz? Lütfen gizli olarak bildirin: [SECURITY.md](./SECURITY.md).
+
+---
+
+## Lisans
+
+**Copyright © 2026 Emir Can (`1emircanturan`). Tüm Hakları Saklıdır.**
+
+Resmi indirme dosyalarını **kişisel ve ticari olmayan** amaçla ücretsiz kullanabilirsiniz. Kaynak kod, uygulamanın ne yaptığını herkes inceleyebilsin diye yayımlanmıştır. Kopyalamak, yeniden dağıtmak, değiştirip yayımlamak veya ticari amaçla kullanmak için yazılı izin gerekir. Ayrıntılar için [LICENSE](./LICENSE) dosyasına bakın.
+
+peepDPI, açık kaynaklı [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) (Apache-2.0) ve [WinDivert](https://github.com/basil00/Divert) (LGPL-3.0) projeleri üzerine kuruludur. Bkz. [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
