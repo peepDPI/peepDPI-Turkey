@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.1.1";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -9,6 +9,35 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.1.1",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.1.1 — Tidier Screens"
+      : "peepDPI v1.1.1 — Daha Düzenli Ekranlar",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Tidier screens:** Settings, Diagnostics and Adapter DNS are now split into clear tabs, so each screen shows one topic at a time instead of one long page.",
+          "- **Settings:** startup, hotkey and notifications are under **Startup & Hotkey**. Wi-Fi rules, app detection and backup profiles now have their own **Smart Rules** tab.",
+          "- **Diagnostics:** four tabs: System Check, Recovery & Security, Discord & Browser, and Live Logs. The System Check tab shows how many checks need your attention.",
+          "- **Adapter DNS:** choose your network adapter at the top, then switch between Encrypted DNS (DoH), Standard DNS and DNS Benchmark.",
+          "",
+          "Nothing was removed: every option is still there, just easier to find. Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Daha düzenli ekranlar:** Ayarlar, Tanı & Loglar ve Adaptör DNS ekranları artık sekmelere ayrıldı. Her ekran tek uzun sayfa yerine bir seferde tek bir konuyu gösteriyor.",
+          "- **Ayarlar:** başlangıç, kısayol ve bildirimler **Başlangıç & Kısayol** sekmesinde. Wi-Fi kuralları, uygulama algılayıcı ve yedek profiller artık kendi **Akıllı Kurallar** sekmesinde.",
+          "- **Tanı & Loglar:** dört sekme: Sistem Kontrolü, Kurtarma & Güvenlik, Discord & Tarayıcı ve Canlı Loglar. Sistem Kontrolü sekmesi ilgilenmeniz gereken kontrol sayısını gösterir.",
+          "- **Adaptör DNS:** ağ adaptörünüzü üstten seçin, ardından Şifreli DNS (DoH), Standart DNS ve DNS Hız Testi arasında geçiş yapın.",
+          "",
+          "Hiçbir özellik kaldırılmadı; tüm seçenekler yerinde, yalnızca bulması daha kolay. Ayarlarınız, profilleriniz ve Blacklist listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-12T12:00:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.1`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.1.0",
     name: IS_GLOBAL_EDITION

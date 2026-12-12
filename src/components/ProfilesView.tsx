@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { localizeDnsPreset, localizeProfile, useI18n } from "../i18n";
+import SubTabs, { type SubTabItem } from "./SubTabs";
 import type {
   AppSettings,
   AppStatus,
@@ -603,26 +604,22 @@ export function ProfilesView({
     );
   };
 
-  const tabs: Array<{
-    id: ProfilesSubTab;
-    label: string;
-    icon: typeof ShieldCheck;
-    badge: string;
-    highlightDot?: boolean;
-  }> = [
+  const tabs: Array<SubTabItem<ProfilesSubTab>> = [
     {
       id: "builtin",
       label: tr("Hazır Profiller", "Built-in Profiles"),
       icon: ShieldCheck,
       badge: String(builtinProfiles.length),
-      highlightDot: Boolean(selectedProfile && !selectedProfile.isCustom),
+      badgeMono: true,
+      badgeEmphasis: Boolean(selectedProfile && !selectedProfile.isCustom),
     },
     {
       id: "custom",
       label: tr("Özel Parametreler", "Custom Profiles"),
       icon: Sliders,
       badge: String(customProfiles.length),
-      highlightDot: Boolean(selectedProfile?.isCustom),
+      badgeMono: true,
+      badgeEmphasis: Boolean(selectedProfile?.isCustom),
     },
     {
       id: "blacklist",
@@ -631,7 +628,8 @@ export function ProfilesView({
       badge: settings.blacklistEnabled
         ? `${settings.blacklistDomains.length} ${tr("aktif", "active")}`
         : String(settings.blacklistDomains.length),
-      highlightDot:
+      badgeMono: true,
+      badgeEmphasis:
         settings.blacklistEnabled && settings.blacklistDomains.length > 0,
     },
     {
@@ -639,6 +637,7 @@ export function ProfilesView({
       label: tr("Dahili DNS", "Built-in DNS"),
       icon: Globe2,
       badge: dnsBadge,
+      badgeMono: true,
     },
   ];
 
@@ -681,37 +680,12 @@ export function ProfilesView({
       </div>
 
       {/* Internal Sub-Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = subTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setSubTab(tab.id)}
-              className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                active
-                  ? "bg-zinc-950 text-white dark:bg-white dark:text-black shadow-sm"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-              <span
-                className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
-                  active
-                    ? "bg-white/20 text-white dark:bg-black/15 dark:text-black"
-                    : tab.highlightDot
-                    ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-black"
-                    : "bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400"
-                }`}
-              >
-                {tab.badge}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <SubTabs
+        tabs={tabs}
+        active={subTab}
+        onChange={setSubTab}
+        ariaLabel={tr("Profil bölümleri", "Profile sections")}
+      />
 
       {/* TAB 1: Built-in Profiles */}
       {subTab === "builtin" && (

@@ -14,11 +14,14 @@ import {
   Unlock,
 } from "lucide-react";
 import { useI18n } from "../i18n";
+import SubTabs, { type SubTabItem } from "./SubTabs";
 import type {
   DnsBenchmarkEntry,
   DohStatus,
   NetworkAdapterInfo,
 } from "../types";
+
+type AdapterDnsSubTab = "doh" | "standard" | "benchmark";
 
 interface AdapterDnsViewProps {
   adapters: NetworkAdapterInfo[];
@@ -109,6 +112,12 @@ export function AdapterDnsView({
   }, [adapters, selectedAdapter]);
 
   const activeAdapter = adapters.find((a) => a.name === selectedAdapter);
+  const [subTab, setSubTab] = useState<AdapterDnsSubTab>("doh");
+  const subTabs: Array<SubTabItem<AdapterDnsSubTab>> = [
+    { id: "doh", label: tr("Şifreli DNS (DoH)", "Encrypted DNS (DoH)"), icon: Lock },
+    { id: "standard", label: tr("Standart DNS", "Standard DNS"), icon: Globe },
+    { id: "benchmark", label: tr("DNS Hız Testi", "DNS Benchmark"), icon: Gauge },
+  ];
 
   const activeDohIps = useMemo(() => {
     const set = new Set<string>();
@@ -305,180 +314,190 @@ export function AdapterDnsView({
         )}
       </div>
 
+      {/* Internal Sub-Tabs (all actions apply to the adapter selected above) */}
+      <SubTabs
+        tabs={subTabs}
+        active={subTab}
+        onChange={setSubTab}
+        ariaLabel={tr("DNS bölümleri", "DNS sections")}
+      />
+
       {/* v1.0.7 DNS Speed Benchmark Card */}
-      <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0">
-              <Gauge className="w-4 h-4" />
+      {subTab === "benchmark" && (
+        <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0">
+                <Gauge className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  {tr("DNS Hız Testi (DNS Benchmark)", "DNS Speed Benchmark")}
+                </h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {tr(
+                    "Cloudflare, Yandex (1253 & 53), Google, AdGuard ve Quad9 sunucularını paralel sorgulayıp en düşük gecikmeli DNS'i bulur.",
+                    "Concurrently benchmarks Cloudflare, Yandex (1253 & 53), Google, AdGuard, and Quad9 resolvers to find the fastest DNS on your ISP."
+                  )}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                {tr("DNS Hız Testi (DNS Benchmark)", "DNS Speed Benchmark")}
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {tr(
-                  "Cloudflare, Yandex (1253 & 53), Google, AdGuard ve Quad9 sunucularını paralel sorgulayıp en düşük gecikmeli DNS'i bulur.",
-                  "Concurrently benchmarks Cloudflare, Yandex (1253 & 53), Google, AdGuard, and Quad9 resolvers to find the fastest DNS on your ISP."
-                )}
-              </p>
-            </div>
+
+            <button
+              type="button"
+              onClick={onRunDnsBenchmark}
+              disabled={dnsBenchLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              {dnsBenchLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Gauge className="w-3.5 h-3.5" />
+              )}
+              {dnsBenchLoading
+                ? tr("Ölçülüyor...", "Benchmarking...")
+                : dnsBenchResults.length > 0
+                ? tr("Tekrar Ölç", "Re-run Benchmark")
+                : tr("DNS Hız Testini Başlat", "Run DNS Benchmark")}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onRunDnsBenchmark}
-            disabled={dnsBenchLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            {dnsBenchLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Gauge className="w-3.5 h-3.5" />
-            )}
-            {dnsBenchLoading
-              ? tr("Ölçülüyor...", "Benchmarking...")
-              : dnsBenchResults.length > 0
-              ? tr("Tekrar Ölç", "Re-run Benchmark")
-              : tr("DNS Hız Testini Başlat", "Run DNS Benchmark")}
-          </button>
-        </div>
+          {dnsBenchResults.length > 0 && (
+            <div className="space-y-2">
+              {dnsBenchResults.map((entry, idx) => {
+                const isFastest = idx === 0 && entry.reachable;
+                const barPct =
+                  entry.reachable && entry.latencyMs
+                    ? Math.max(8, Math.min(100, Math.round((entry.latencyMs / maxBenchMs) * 100)))
+                    : 0;
 
-        {dnsBenchResults.length > 0 && (
-          <div className="space-y-2">
-            {dnsBenchResults.map((entry, idx) => {
-              const isFastest = idx === 0 && entry.reachable;
-              const barPct =
-                entry.reachable && entry.latencyMs
-                  ? Math.max(8, Math.min(100, Math.round((entry.latencyMs / maxBenchMs) * 100)))
-                  : 0;
-
-              return (
-                <div
-                  key={entry.id}
-                  className={`rounded-xl p-3 border flex flex-wrap items-center justify-between gap-3 ${
-                    isFastest
-                      ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
-                      : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800"
-                  }`}
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold">{entry.name}</span>
-                      <span
-                        className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
-                          isFastest
-                            ? "bg-white/15 dark:bg-black/15"
-                            : "bg-zinc-200/70 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400"
-                        }`}
-                      >
-                        {entry.ip}:{entry.port}
-                      </span>
-                      {isFastest && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-black dark:bg-black dark:text-white">
-                          {tr("En Hızlı", "Fastest")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`flex-1 max-w-xs h-1.5 rounded-full overflow-hidden ${
-                          isFastest
-                            ? "bg-white/20 dark:bg-black/15"
-                            : "bg-zinc-200 dark:bg-zinc-800"
-                        }`}
-                      >
-                        <div
-                          className={`h-full rounded-full transition-all ${
+                return (
+                  <div
+                    key={entry.id}
+                    className={`rounded-xl p-3 border flex flex-wrap items-center justify-between gap-3 ${
+                      isFastest
+                        ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                        : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold">{entry.name}</span>
+                        <span
+                          className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
                             isFastest
-                              ? "bg-white dark:bg-black"
-                              : "bg-zinc-900 dark:bg-zinc-300"
+                              ? "bg-white/15 dark:bg-black/15"
+                              : "bg-zinc-200/70 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400"
                           }`}
-                          style={{ width: `${barPct}%` }}
-                        />
+                        >
+                          {entry.ip}:{entry.port}
+                        </span>
+                        {isFastest && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-black dark:bg-black dark:text-white">
+                            {tr("En Hızlı", "Fastest")}
+                          </span>
+                        )}
                       </div>
-                      <span className="font-mono text-[11px] font-semibold">
-                        {entry.reachable && entry.latencyMs !== null
-                          ? `${entry.latencyMs} ms`
-                          : tr("Yanıt yok", "Timeout")}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`flex-1 max-w-xs h-1.5 rounded-full overflow-hidden ${
+                            isFastest
+                              ? "bg-white/20 dark:bg-black/15"
+                              : "bg-zinc-200 dark:bg-zinc-800"
+                          }`}
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isFastest
+                                ? "bg-white dark:bg-black"
+                                : "bg-zinc-900 dark:bg-zinc-300"
+                            }`}
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold">
+                          {entry.reachable && entry.latencyMs !== null
+                            ? `${entry.latencyMs} ms`
+                            : tr("Yanıt yok", "Timeout")}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  {entry.reachable && (
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {dohStatus?.supported &&
-                        entry.dohProviderId &&
-                        activeAdapter && (
+                    {entry.reachable && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {dohStatus?.supported &&
+                          entry.dohProviderId &&
+                          activeAdapter && (
+                            <button
+                              type="button"
+                              disabled={!isAdmin || busyAction}
+                              onClick={() =>
+                                runAction(() =>
+                                  onApplyDoh(
+                                    activeAdapter.name,
+                                    entry.dohProviderId!,
+                                    allowFallback
+                                  )
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-40 ${
+                                isFastest
+                                  ? "bg-white text-black hover:bg-zinc-200 dark:bg-black dark:text-white dark:hover:bg-zinc-800"
+                                  : "bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
+                              }`}
+                            >
+                              {tr("DoH Uygula", "Apply DoH")}
+                            </button>
+                          )}
+                        {activeAdapter && entry.port === 53 && (
                           <button
                             type="button"
                             disabled={!isAdmin || busyAction}
                             onClick={() =>
                               runAction(() =>
-                                onApplyDoh(
+                                onApplyDns(
                                   activeAdapter.name,
-                                  entry.dohProviderId!,
-                                  allowFallback
+                                  entry.ip,
+                                  entry.secondaryIp
                                 )
                               )
                             }
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-40 ${
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer disabled:opacity-40 border ${
                               isFastest
-                                ? "bg-white text-black hover:bg-zinc-200 dark:bg-black dark:text-white dark:hover:bg-zinc-800"
-                                : "bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
+                                ? "border-white/25 hover:bg-white/15 dark:border-black/25 dark:hover:bg-black/10"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                             }`}
                           >
-                            {tr("DoH Uygula", "Apply DoH")}
+                            {tr("Adaptöre Uygula", "Set Adapter")}
                           </button>
                         )}
-                      {activeAdapter && entry.port === 53 && (
-                        <button
-                          type="button"
-                          disabled={!isAdmin || busyAction}
-                          onClick={() =>
-                            runAction(() =>
-                              onApplyDns(
-                                activeAdapter.name,
-                                entry.ip,
-                                entry.secondaryIp
-                              )
-                            )
-                          }
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer disabled:opacity-40 border ${
-                            isFastest
-                              ? "border-white/25 hover:bg-white/15 dark:border-black/25 dark:hover:bg-black/10"
-                              : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                          }`}
-                        >
-                          {tr("Adaptöre Uygula", "Set Adapter")}
-                        </button>
-                      )}
-                      {entry.builtinPresetId && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSelectBuiltinDnsPreset(entry.builtinPresetId!)
-                          }
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer border ${
-                            isFastest
-                              ? "border-white/25 hover:bg-white/15 dark:border-black/25 dark:hover:bg-black/10"
-                              : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                          }`}
-                        >
-                          {tr("Dahili DNS Yap", "Use Built-in DNS")}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                        {entry.builtinPresetId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectBuiltinDnsPreset(entry.builtinPresetId!)
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer border ${
+                              isFastest
+                                ? "border-white/25 hover:bg-white/15 dark:border-black/25 dark:hover:bg-black/10"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            }`}
+                          >
+                            {tr("Dahili DNS Yap", "Use Built-in DNS")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Windows 11 Encrypted DNS (DoH) Section */}
-      {activeAdapter && (
+      {subTab === "doh" && activeAdapter && (
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
@@ -613,7 +632,7 @@ export function AdapterDnsView({
       )}
 
       {/* Standard IPv4 DNS Actions for Selected Adapter */}
-      {activeAdapter && (
+      {subTab === "standard" && activeAdapter && (
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">

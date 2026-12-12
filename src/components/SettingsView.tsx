@@ -29,12 +29,14 @@ import {
   Sun,
   Trash2,
   Wifi,
+  Workflow,
   X,
   Zap,
 } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
 import { APP_VERSION, GITHUB_REPO_URL } from "../changelog";
 import { localizeProfile, useI18n } from "../i18n";
+import SubTabs, { type SubTabItem } from "./SubTabs";
 import type {
   ActiveNetworkInfo,
   AppSettings,
@@ -80,7 +82,7 @@ interface SettingsViewProps {
   onRunManualFailover: () => Promise<void>;
 }
 
-type SettingsSubTab = "appearance" | "automation" | "general" | "updates";
+type SettingsSubTab = "appearance" | "automation" | "rules" | "general" | "updates";
 
 const HOTKEY_PRESETS = ["Ctrl+Alt+P", "Ctrl+Shift+D", "Alt+F10"];
 const TRIGGER_PROCESS_PRESETS = [
@@ -315,15 +317,18 @@ export function SettingsView({
     });
   };
 
-  const SETTINGS_TABS: Array<{
-    id: SettingsSubTab;
-    label: string;
-    icon: typeof Palette;
-  }> = [
+  const SETTINGS_TABS: Array<SubTabItem<SettingsSubTab>> = [
     { id: "appearance", label: tr("Görünüm & Dil", "Appearance & Language"), icon: Palette },
-    { id: "automation", label: tr("Otomasyon & Kısayol", "Automation & Hotkey"), icon: Zap },
+    { id: "automation", label: tr("Başlangıç & Kısayol", "Startup & Hotkey"), icon: Zap },
+    { id: "rules", label: tr("Akıllı Kurallar", "Smart Rules"), icon: Workflow },
     { id: "general", label: tr("Genel & Yedek", "General & Backup"), icon: SlidersHorizontal },
-    { id: "updates", label: tr("Güncelleme & Hakkında", "Updates & About"), icon: Download },
+    {
+      id: "updates",
+      label: tr("Güncelleme & Hakkında", "Updates & About"),
+      icon: Download,
+      badge: updateCheck?.updateAvailable ? tr("Yeni", "New") : undefined,
+      badgeEmphasis: true,
+    },
   ];
 
   const THEME_OPTIONS: Array<{
@@ -503,40 +508,12 @@ export function SettingsView({
       </div>
 
       {/* Internal Sub-Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800">
-        {SETTINGS_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = subTab === tab.id;
-          const showUpdateBadge =
-            tab.id === "updates" && Boolean(updateCheck?.updateAvailable);
-
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setSubTab(tab.id)}
-              className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                active
-                  ? "bg-zinc-950 text-white dark:bg-white dark:text-black shadow-sm"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-              {showUpdateBadge && (
-                <span
-                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 ${
-                    active
-                      ? "bg-white/20 text-white dark:bg-black/15 dark:text-black"
-                      : "bg-zinc-950 text-white dark:bg-white dark:text-black"
-                  }`}
-                >
-                  {tr("Yeni", "New")}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <SubTabs
+        tabs={SETTINGS_TABS}
+        active={subTab}
+        onChange={setSubTab}
+        ariaLabel={tr("Ayar bölümleri", "Settings sections")}
+      />
 
       {/* TAB 1: Appearance, Language & Window Behavior */}
       {subTab === "appearance" && (
@@ -1113,7 +1090,12 @@ export function SettingsView({
               </div>
             )}
           </section>
+        </div>
+      )}
 
+      {/* TAB 3: Smart Rules (per-network rules, process watcher, failover) */}
+      {subTab === "rules" && (
+        <div className="space-y-4">
           {/* v1.0.8 Card 1: Wi-Fi / Per-Network Profile Rules */}
           <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
             <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -1736,7 +1718,7 @@ export function SettingsView({
         </div>
       )}
 
-      {/* TAB 3: General, Backup & Factory Reset */}
+      {/* TAB 4: General, Backup & Factory Reset */}
       {subTab === "general" && (
         <div className="space-y-4">
           <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -1983,7 +1965,7 @@ export function SettingsView({
         </div>
       )}
 
-      {/* TAB 4: Updates & About */}
+      {/* TAB 5: Updates & About */}
       {subTab === "updates" && (
         <div className="space-y-4">
           <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">

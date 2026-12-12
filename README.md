@@ -38,12 +38,12 @@ Türk Telekom, Turkcell Superonline, TurkNet, Vodafone ve Kablonet için hazır 
 
 ## İndirme ve Kurulum
 
-1. **[Son sürüm sayfasına](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)** gidip **`peepDPI_1.1.0_x64-setup.exe`** dosyasını indirin.
+1. **[Son sürüm sayfasına](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)** gidip **`peepDPI_1.1.1_x64-setup.exe`** dosyasını indirin.
 2. Dosyayı çalıştırın ve kurulum sihirbazını takip edin.
 3. **peepDPI**'ı açın. Windows yönetici izni isterse **Evet**'e tıklayın; peepDPI ağ bağlantınızla çalışabilmek için bu izne ihtiyaç duyar.
 4. 3 adımlı karşılama sihirbazı sisteminizi kontrol eder ve size uygun profili seçmenize yardım eder. İsterseniz doğrudan **Bağlan**'a da basabilirsiniz.
 
-**Kurulum yapmak istemiyor musunuz?** **`peepDPI_1.1.0_x64_portable.zip`** dosyasını indirin, bir klasöre çıkarın ve `peepdpi.exe`'yi yönetici olarak çalıştırın.
+**Kurulum yapmak istemiyor musunuz?** **`peepDPI_1.1.1_x64_portable.zip`** dosyasını indirin, bir klasöre çıkarın ve `peepdpi.exe`'yi yönetici olarak çalıştırın.
 
 > peepDPI'ı yalnızca bu GitHub sayfasından veya [peepdpi.com](https://peepdpi.com) adresinden indirin. Başka sitelerdeki kopyalar değiştirilmiş olabilir.
 
@@ -53,7 +53,7 @@ Türk Telekom, Turkcell Superonline, TurkNet, Vodafone ve Kablonet için hazır 
 Her sürümle birlikte bir `SHA256SUMS.txt` dosyası yayımlanır. İndirilenler klasöründe PowerShell açıp şunu çalıştırın:
 
 ```powershell
-Get-FileHash .\peepDPI_1.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI_1.1.1_x64-setup.exe -Algorithm SHA256
 ```
 
 Çıkan kod, `SHA256SUMS.txt` içindeki ilgili satırla aynı olmalıdır.

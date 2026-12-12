@@ -75,7 +75,7 @@ peepDPI, dijital olarak imzalı ve açık kaynaklı bir ağ sürücüsü olan **
 İndirdiğiniz dosyanın resmi ve değiştirilmemiş olduğunu kontrol etmek için PowerShell'de şunu çalıştırıp sonucu [sürüm sayfasındaki](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) `SHA256SUMS.txt` ile karşılaştırın:
 
 ```powershell
-Get-FileHash .\peepDPI_1.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI_1.1.1_x64-setup.exe -Algorithm SHA256
 ```
 
 peepDPI'ı yalnızca [GitHub Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) veya [peepdpi.com](https://peepdpi.com) adresinden indirin. Pakete dahil açık kaynak bileşenler ve lisansları [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) dosyasında listelenmiştir.
