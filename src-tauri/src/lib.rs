@@ -216,6 +216,17 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
 
 async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
     let mut proc_guard = state.process.lock().await;
+    if let Some(companion) = proc_guard.dns_companion.as_mut() {
+        if let Ok(Some(_)) = companion.try_wait() {
+            proc_guard.dns_companion = None;
+            state.push_log(
+                app,
+                "warn",
+                "DNS",
+                "DNS yönlendirmesi (goodbyedpi.exe) beklenmedik şekilde kapandı. Siteler açılmazsa bağlantıyı yeniden başlatın.",
+            );
+        }
+    }
     if let Some(ref mut child) = proc_guard.child {
         if let Ok(Some(exit_status)) = child.try_wait() {
             let code_str = exit_status
@@ -229,6 +240,7 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 .unwrap_or("goodbyedpi.exe")
                 .to_string();
             proc_guard.child = None;
+            proc_guard.dns_companion = None;
             proc_guard.pid = None;
             proc_guard.active_profile_id = None;
             proc_guard.active_command = None;
@@ -335,6 +347,7 @@ async fn stop_instant_internal(
         proc_guard.desired_profile_id = None;
         proc_guard.watchdog_restarts = 0;
     }
+    engine::stop_child(proc_guard.dns_companion.take()).await;
     if let Some(mut child) = proc_guard.child.take() {
         let _ = child.kill().await;
         let _ = child.wait().await;
@@ -352,6 +365,33 @@ async fn stop_instant_internal(
             rebuild_tray_menu(app, false, None);
         }
         Ok(false)
+    }
+}
+
+/// Starts the DNS companion of a zapret launch and logs the outcome. The engine keeps
+/// running when the companion fails: DNS may still work through DoH.
+async fn start_dns_companion_logged(
+    app: &AppHandle,
+    state: &AppState,
+    launch: &engine::EngineLaunch,
+) -> Option<tokio::process::Child> {
+    match engine::start_dns_companion(launch).await {
+        Ok(Some(child)) => {
+            if let Some(c) = &launch.dns_companion {
+                state.push_log(app, "info", "DNS", format!("DNS yönlendirmesi GoodbyeDPI ile etkin ({}).", c.target));
+            }
+            Some(child)
+        }
+        Ok(None) => None,
+        Err(e) => {
+            state.push_log(
+                app,
+                "warn",
+                "DNS",
+                format!("DNS yönlendirmesi başlatılamadı ({e}). Siteler açılmazsa Şifreli DNS (DoH) kullanın."),
+            );
+            None
+        }
     }
 }
 
@@ -475,9 +515,12 @@ async fn start_instant_internal(
         return Err(msg);
     }
 
+    let dns_companion = start_dns_companion_logged(app, state, &launch).await;
+
     {
         let mut proc_guard = state.process.lock().await;
         proc_guard.child = Some(child);
+        proc_guard.dns_companion = dns_companion;
         proc_guard.pid = pid;
         proc_guard.active_profile_id = Some(profile.id.clone());
         proc_guard.active_command = Some(cmd_preview);
@@ -1418,19 +1461,31 @@ async fn run_auto_profile_test(
         ) {
             Ok(launch) => {
                 engine::prepare_driver(&state.last_engine, launch.kind).await;
-                system::hidden_tokio_command(&launch.exe_path.to_string_lossy())
+                match system::hidden_tokio_command(&launch.exe_path.to_string_lossy())
                     .current_dir(&launch.work_dir)
                     .args(&launch.args)
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .spawn()
-                    .map_err(|e| e.to_string())
+                {
+                    Ok(child) => {
+                        // Same order as Instant Mode: the engine loads its driver first.
+                        let companion = if launch.dns_companion.is_some() {
+                            tokio::time::sleep(Duration::from_millis(450)).await;
+                            engine::start_dns_companion(&launch).await.ok().flatten()
+                        } else {
+                            None
+                        };
+                        Ok((child, companion))
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
             }
             Err(msg) => Err(msg),
         };
 
         match spawn_res {
-            Ok(mut child) => {
+            Ok((mut child, companion)) => {
                 tokio::time::sleep(Duration::from_millis(1150)).await;
 
                 if let Ok(Some(exited)) = child.try_wait() {
@@ -1506,6 +1561,7 @@ async fn run_auto_profile_test(
                     );
                 }
 
+                engine::stop_child(companion).await;
                 let _ = child.kill().await;
                 let _ = child.wait().await;
                 tokio::time::sleep(Duration::from_millis(400)).await;
@@ -2339,6 +2395,12 @@ async fn execute_failover_internal(
             .stderr(Stdio::null());
 
         if let Ok(mut child) = cmd.spawn() {
+            let companion = if launch.dns_companion.is_some() {
+                tokio::time::sleep(Duration::from_millis(450)).await;
+                engine::start_dns_companion(&launch).await.ok().flatten()
+            } else {
+                None
+            };
             tokio::time::sleep(Duration::from_millis(1100)).await;
             let alive = !matches!(child.try_wait(), Ok(Some(_)));
             let probe = if alive {
@@ -2346,6 +2408,7 @@ async fn execute_failover_internal(
             } else {
                 None
             };
+            engine::stop_child(companion).await;
             let _ = child.kill().await;
             let _ = child.wait().await;
             tokio::time::sleep(Duration::from_millis(350)).await;
@@ -2960,6 +3023,7 @@ fn spawn_watchdog(app: AppHandle) {
                     };
                     if exited {
                         guard.child = None;
+                        guard.dns_companion = None;
                         guard.pid = None;
                         guard.active_profile_id = None;
                         guard.active_command = None;

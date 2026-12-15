@@ -5,12 +5,15 @@
 //! engine changes, because each engine ships its own build of the driver.
 
 use crate::models::{CustomDnsConfig, Profile};
-use crate::profiles::{build_profile_args, format_args_preview};
+use crate::profiles::{build_profile_args, dns_redirect_args, format_args_preview, resolve_dns_config};
 use crate::system;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use tokio::process::Child;
 
 /// Placeholder in zapret profile arguments, replaced by `--hostlist=<file>` when the
 /// domain list (blacklist) is enabled and removed otherwise.
@@ -61,6 +64,19 @@ pub struct EngineLaunch {
     pub work_dir: PathBuf,
     pub args: Vec<String>,
     pub preview: String,
+    /// GoodbyeDPI as a DNS-only redirector next to a zapret engine (see `start_dns_companion`).
+    pub dns_companion: Option<DnsCompanion>,
+}
+
+/// zapret has no DNS redirection of its own, and on ISPs that poison DNS its profiles
+/// fail without it. GoodbyeDPI given only `--dns-addr`/`--dnsv6-addr` redirects DNS
+/// and leaves every other packet alone, so it runs next to zapret for that.
+pub struct DnsCompanion {
+    pub exe_path: PathBuf,
+    pub work_dir: PathBuf,
+    pub args: Vec<String>,
+    /// Resolver shown in the log, such as `77.88.8.8:1253`.
+    pub target: String,
 }
 
 fn zapret_root_has_files(root: &Path, kind: EngineKind) -> bool {
@@ -120,7 +136,8 @@ pub fn expand_zapret_args(base_args: &[String], hostlist: Option<&Path>) -> Vec<
 }
 
 /// Arguments for a profile. DNS options only apply to GoodbyeDPI; zapret has no DNS
-/// redirection and takes the domain list through its hostlist placeholder.
+/// redirection (see `DnsCompanion`) and takes the domain list through its hostlist
+/// placeholder.
 pub fn profile_args(
     profile: &Profile,
     dns_preset_id: &str,
@@ -166,13 +183,96 @@ pub fn build_launch(
         }
     };
     let args = profile_args(profile, dns_preset_id, custom_dns, force_dns_redir, blacklist_path);
-    let preview = command_preview(kind, &args);
-    Ok(EngineLaunch { kind, exe_path, work_dir, args, preview })
+    let mut preview = command_preview(kind, &args);
+    let dns_companion = if kind != EngineKind::Goodbyedpi && force_dns_redir.unwrap_or(profile.uses_dns_redir) {
+        dns_companion(app, arch, dns_preset_id, custom_dns)?
+    } else {
+        None
+    };
+    if let Some(c) = &dns_companion {
+        preview = format!("{preview} + {}", command_preview(EngineKind::Goodbyedpi, &c.args));
+    }
+    Ok(EngineLaunch { kind, exe_path, work_dir, args, preview, dns_companion })
+}
+
+fn dns_companion(
+    app: &AppHandle,
+    arch: &str,
+    dns_preset_id: &str,
+    custom_dns: &CustomDnsConfig,
+) -> Result<Option<DnsCompanion>, String> {
+    let dns = resolve_dns_config(dns_preset_id, custom_dns);
+    let args = dns_redirect_args(&dns);
+    let Some(target) = dns_target(&dns) else {
+        return Ok(None);
+    };
+    let dir = system::resolve_binary_dir(app, arch)
+        .ok_or_else(|| missing_files_message(EngineKind::Goodbyedpi, arch))?;
+    Ok(Some(DnsCompanion {
+        exe_path: dir.join(EngineKind::Goodbyedpi.exe_name()),
+        work_dir: dir,
+        args,
+        target,
+    }))
+}
+
+fn dns_target(dns: &CustomDnsConfig) -> Option<String> {
+    let (ip, port) = if !dns.ipv4.trim().is_empty() {
+        (dns.ipv4.trim(), dns.ipv4_port)
+    } else if !dns.ipv6.trim().is_empty() {
+        (dns.ipv6.trim(), dns.ipv6_port)
+    } else {
+        return None;
+    };
+    Some(if port > 0 { format!("{ip}:{port}") } else { ip.to_string() })
+}
+
+/// Starts the DNS companion of a launch, if it has one. Call it after the engine has
+/// started, so the engine's own WinDivert build is the loaded driver. The child is
+/// killed when dropped.
+pub async fn start_dns_companion(launch: &EngineLaunch) -> Result<Option<Child>, String> {
+    let Some(c) = &launch.dns_companion else {
+        return Ok(None);
+    };
+    let mut child = system::hidden_tokio_command(&c.exe_path.to_string_lossy())
+        .current_dir(&c.work_dir)
+        .args(&c.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    if let Ok(Some(status)) = child.try_wait() {
+        let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "bilinmiyor".into());
+        return Err(format!("kod: {code}"));
+    }
+    Ok(Some(child))
+}
+
+/// Kills a process and waits for it, so its WinDivert handle is closed afterwards.
+pub async fn stop_child(child: Option<Child>) {
+    if let Some(mut child) = child {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+    }
+}
+
+/// Built-in profile ids that were removed, mapped to the profile that replaces them, so
+/// settings that still name an old id keep working.
+pub fn current_profile_id(id: &str) -> &str {
+    match id {
+        "zapret_standard" | "zapret_split" => "zapret_autottl",
+        "zapret2_standard" | "zapret2_split" => "zapret2_autottl",
+        other => other,
+    }
 }
 
 /// GoodbyeDPI and zapret ship different builds of the WinDivert driver under the same
 /// service name. When the engine changes, the loaded driver is stopped so the next
-/// engine loads its own build. Call after the previous engine process has exited.
+/// engine loads its own build. Call after the previous engine process and its DNS
+/// companion have exited.
 pub async fn prepare_driver(last_engine: &Mutex<Option<EngineKind>>, next: EngineKind) {
     let previous = {
         let mut guard = last_engine.lock().unwrap();
@@ -274,72 +374,38 @@ fn zapret_profile(id: &str, engine: EngineKind, tr: ZapretText, en: ZapretText, 
         short_label: text.short_label.into(),
         description: text.description.into(),
         base_args,
-        uses_dns_redir: false,
-        has_ttl: false,
+        uses_dns_redir: true,
+        has_ttl: true,
         is_aggressive: false,
         recommended: false,
         is_custom: false,
         tags: if global {
-            vec!["Experimental".into(), engine.label().into(), "Discord Voice".into()]
+            vec!["Experimental".into(), "Built-in DNS".into(), "Discord Voice".into()]
         } else {
-            vec!["Deneysel".into(), engine.label().into(), "Discord Ses".into()]
+            vec!["Deneysel".into(), "Dahili DNS".into(), "Discord Ses".into()]
         },
         note: format!("{} strategy (experimental)", engine.label()),
         engine,
     }
 }
 
-/// Experimental zapret profiles, shared by both editions.
+/// Experimental zapret profiles, shared by both editions. Only TTL-limited fakes got
+/// through in field tests on a Türk Telekom line (md5sig fooling and split-only
+/// strategies did not), so every profile sends fakes that expire before the server.
 pub fn zapret_profiles() -> Vec<Profile> {
     vec![
-        zapret_profile(
-            "zapret_standard",
-            EngineKind::Zapret,
-            ZapretText {
-                name: "zapret — Standart (Deneysel)",
-                short_label: "zapret Std",
-                description: "zapret motoruyla sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur; gerekirse Adaptör DNS veya Şifreli DNS kullanın.",
-            },
-            ZapretText {
-                name: "zapret — Standard (Experimental)",
-                short_label: "zapret Std",
-                description: "zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection; use Adapter DNS or Encrypted DNS if needed.",
-            },
-            zapret_v1(
-                &["--dpi-desync=fake,multisplit", "--dpi-desync-split-pos=method+2", "--dpi-desync-fooling=md5sig"],
-                &["--dpi-desync=fake,multidisorder", "--dpi-desync-split-pos=1,midsld", "--dpi-desync-fooling=badseq,md5sig"],
-            ),
-        ),
-        zapret_profile(
-            "zapret_split",
-            EngineKind::Zapret,
-            ZapretText {
-                name: "zapret — Yalnızca Bölme (Deneysel)",
-                short_label: "zapret Böl",
-                description: "Sahte paket göndermeden yalnızca bölme yapar; en hafif zapret profili. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
-            },
-            ZapretText {
-                name: "zapret — Split Only (Experimental)",
-                short_label: "zapret Split",
-                description: "Splits packets without sending fakes; the lightest zapret profile. Includes Discord voice chat (UDP) support. No DNS redirection.",
-            },
-            zapret_v1(
-                &["--dpi-desync=multisplit", "--dpi-desync-split-pos=method+2"],
-                &["--dpi-desync=multisplit", "--dpi-desync-split-pos=1,midsld"],
-            ),
-        ),
         zapret_profile(
             "zapret_autottl",
             EngineKind::Zapret,
             ZapretText {
                 name: "zapret — Sahte Paket + Otomatik TTL (Deneysel)",
                 short_label: "zapret TTL",
-                description: "Sahte paketlerin yalnızca DPI cihazına ulaşması için TTL'yi otomatik ayarlar. Standart profil çalışmazsa deneyin. Discord sesli sohbet desteği içerir. DNS yönlendirmesi yoktur.",
+                description: "Sahte paketlerin yalnızca DPI cihazına ulaşması için TTL'yi otomatik ayarlar. İlk olarak bunu deneyin. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
             },
             ZapretText {
                 name: "zapret — Fake + Auto TTL (Experimental)",
                 short_label: "zapret TTL",
-                description: "Sets the TTL automatically so fake packets only reach the DPI device. Try it if the standard profile does not work. Includes Discord voice chat support. No DNS redirection.",
+                description: "Sets the TTL automatically so fake packets only reach the DPI device. Try this one first. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
             },
             zapret_v1(
                 &["--dpi-desync=fake,multisplit", "--dpi-desync-split-pos=method+2", "--dpi-desync-autottl"],
@@ -347,39 +413,57 @@ pub fn zapret_profiles() -> Vec<Profile> {
             ),
         ),
         zapret_profile(
-            "zapret2_standard",
-            EngineKind::Zapret2,
+            "zapret_ttl5",
+            EngineKind::Zapret,
             ZapretText {
-                name: "zapret2 — Standart (Deneysel)",
-                short_label: "zapret2 Std",
-                description: "zapret'in yeni sürümüyle sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
+                name: "zapret — Sahte Paket + TTL 5 (Deneysel)",
+                short_label: "zapret TTL5",
+                description: "Sahte paketleri sabit TTL 5 ile gönderir. Otomatik TTL çalışmazsa deneyin. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
             },
             ZapretText {
-                name: "zapret2 — Standard (Experimental)",
-                short_label: "zapret2 Std",
-                description: "The newer zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection.",
+                name: "zapret — Fake + TTL 5 (Experimental)",
+                short_label: "zapret TTL5",
+                description: "Sends fake packets with a fixed TTL of 5. Try it if Auto TTL does not work. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
             },
-            zapret_v2(
-                &["--lua-desync=fake:blob=fake_default_http:tcp_md5", "--lua-desync=multisplit:pos=method+2"],
-                &["--lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000", "--lua-desync=multidisorder:pos=1,midsld"],
+            zapret_v1(
+                &["--dpi-desync=fake,multisplit", "--dpi-desync-split-pos=method+2", "--dpi-desync-ttl=5"],
+                &["--dpi-desync=fake,multidisorder", "--dpi-desync-split-pos=2", "--dpi-desync-ttl=5"],
             ),
         ),
         zapret_profile(
-            "zapret2_split",
+            "zapret2_autottl",
             EngineKind::Zapret2,
             ZapretText {
-                name: "zapret2 — Yalnızca Bölme (Deneysel)",
-                short_label: "zapret2 Böl",
-                description: "zapret'in yeni sürümüyle, sahte paket göndermeden yalnızca bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
+                name: "zapret2 — Sahte Paket + Otomatik TTL (Deneysel)",
+                short_label: "zapret2 TTL",
+                description: "zapret'in yeni sürümüyle, TTL'si otomatik ayarlanan sahte paketler. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
             },
             ZapretText {
-                name: "zapret2 — Split Only (Experimental)",
-                short_label: "zapret2 Split",
-                description: "The newer zapret engine, splitting packets without fakes. Includes Discord voice chat (UDP) support. No DNS redirection.",
+                name: "zapret2 — Fake + Auto TTL (Experimental)",
+                short_label: "zapret2 TTL",
+                description: "The newer zapret engine with automatically tuned TTL on fake packets. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
             },
             zapret_v2(
-                &["--lua-desync=multisplit:pos=method+2"],
-                &["--lua-desync=multisplit:pos=1,midsld"],
+                &["--lua-desync=fake:blob=fake_default_http:ip_autottl=-1,3-20:ip_ttl=5", "--lua-desync=multisplit:pos=method+2"],
+                &["--lua-desync=fake:blob=fake_default_tls:ip_autottl=-1,3-20:ip_ttl=5", "--lua-desync=multidisorder:pos=1,midsld"],
+            ),
+        ),
+        zapret_profile(
+            "zapret2_ttl5",
+            EngineKind::Zapret2,
+            ZapretText {
+                name: "zapret2 — Sahte Paket + TTL 5 (Deneysel)",
+                short_label: "zapret2 TTL5",
+                description: "zapret'in yeni sürümüyle, sabit TTL 5 ile sahte paketler. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
+            },
+            ZapretText {
+                name: "zapret2 — Fake + TTL 5 (Experimental)",
+                short_label: "zapret2 TTL5",
+                description: "The newer zapret engine with fake packets at a fixed TTL of 5. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
+            },
+            zapret_v2(
+                &["--lua-desync=fake:blob=fake_default_http:ip_ttl=5", "--lua-desync=multisplit:pos=method+2"],
+                &["--lua-desync=fake:blob=fake_default_tls:ip_ttl=5", "--lua-desync=multidisorder:pos=2"],
             ),
         ),
     ]
@@ -403,14 +487,17 @@ mod tests {
     #[test]
     fn zapret_profiles_are_well_formed() {
         let profiles = zapret_profiles();
-        assert_eq!(profiles.len(), 5);
+        assert_eq!(profiles.len(), 4);
         let mut ids: Vec<&str> = profiles.iter().map(|p| p.id.as_str()).collect();
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), 5, "profile ids must be unique");
+        assert_eq!(ids.len(), 4, "profile ids must be unique");
         for p in &profiles {
             assert_ne!(p.engine, EngineKind::Goodbyedpi);
-            assert!(!p.uses_dns_redir);
+            // DNS goes through the GoodbyeDPI companion unless the user turns it off.
+            assert!(p.uses_dns_redir);
+            // Field tests: only TTL-limited fakes got through.
+            assert!(p.base_args.iter().any(|a| a.contains("ttl")), "{}", p.id);
             // Every TCP block and the QUIC block carry the hostlist placeholder.
             let holders = p.base_args.iter().filter(|a| a.as_str() == HOSTLIST_PLACEHOLDER).count();
             assert_eq!(holders, 3, "{}", p.id);
@@ -423,6 +510,30 @@ mod tests {
                 EngineKind::Goodbyedpi => unreachable!(),
             }
         }
+    }
+
+    #[test]
+    fn removed_profile_ids_map_to_existing_profiles() {
+        let ids: Vec<String> = zapret_profiles().into_iter().map(|p| p.id).collect();
+        for old in ["zapret_standard", "zapret_split", "zapret2_standard", "zapret2_split"] {
+            assert!(ids.iter().any(|id| id == current_profile_id(old)), "{old}");
+        }
+        assert_eq!(current_profile_id("turkey_default"), "turkey_default");
+    }
+
+    #[test]
+    fn dns_target_prefers_ipv4_and_skips_empty_config() {
+        let mut dns = CustomDnsConfig {
+            ipv4: "77.88.8.8".into(),
+            ipv4_port: 1253,
+            ipv6: "2a02:6b8::feed:0ff".into(),
+            ipv6_port: 1253,
+        };
+        assert_eq!(dns_target(&dns).as_deref(), Some("77.88.8.8:1253"));
+        dns.ipv4 = " ".into();
+        assert_eq!(dns_target(&dns).as_deref(), Some("2a02:6b8::feed:0ff:1253"));
+        dns.ipv6.clear();
+        assert_eq!(dns_target(&dns), None);
     }
 
     #[test]

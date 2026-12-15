@@ -307,6 +307,7 @@ pub fn get_all_profiles(custom_profiles: &[CustomProfile]) -> Vec<Profile> {
 }
 
 pub fn find_profile_in(profile_id: &str, custom_profiles: &[CustomProfile]) -> Option<Profile> {
+    let profile_id = crate::engine::current_profile_id(profile_id);
     get_all_profiles(custom_profiles)
         .into_iter()
         .find(|p| p.id == profile_id)
@@ -465,28 +466,8 @@ pub fn build_profile_args(
     blacklist_path: Option<&Path>,
 ) -> Vec<String> {
     let mut args = profile.base_args.clone();
-    let should_use_dns = force_dns_redir.unwrap_or(profile.uses_dns_redir);
-
-    if should_use_dns {
-        let dns = resolve_dns_config(dns_preset_id, custom_dns);
-        let ipv4 = dns.ipv4.trim();
-        if !ipv4.is_empty() {
-            args.push("--dns-addr".into());
-            args.push(ipv4.to_string());
-            if dns.ipv4_port > 0 {
-                args.push("--dns-port".into());
-                args.push(dns.ipv4_port.to_string());
-            }
-        }
-        let ipv6 = dns.ipv6.trim();
-        if !ipv6.is_empty() {
-            args.push("--dnsv6-addr".into());
-            args.push(ipv6.to_string());
-            if dns.ipv6_port > 0 {
-                args.push("--dnsv6-port".into());
-                args.push(dns.ipv6_port.to_string());
-            }
-        }
+    if force_dns_redir.unwrap_or(profile.uses_dns_redir) {
+        args.extend(dns_redirect_args(&resolve_dns_config(dns_preset_id, custom_dns)));
     }
 
     if let Some(bl) = blacklist_path {
@@ -494,6 +475,27 @@ pub fn build_profile_args(
         args.push(bl.display().to_string());
     }
 
+    args
+}
+
+/// GoodbyeDPI options that redirect DNS queries to the given resolver.
+pub fn dns_redirect_args(dns: &CustomDnsConfig) -> Vec<String> {
+    let mut args = Vec::new();
+    for (flag, port_flag, ip, port) in [
+        ("--dns-addr", "--dns-port", &dns.ipv4, dns.ipv4_port),
+        ("--dnsv6-addr", "--dnsv6-port", &dns.ipv6, dns.ipv6_port),
+    ] {
+        let ip = ip.trim();
+        if ip.is_empty() {
+            continue;
+        }
+        args.push(flag.into());
+        args.push(ip.to_string());
+        if port > 0 {
+            args.push(port_flag.into());
+            args.push(port.to_string());
+        }
+    }
     args
 }
 
@@ -533,6 +535,13 @@ pub fn load_settings() -> AppSettings {
                     "exit".into()
                 };
             }
+            let current = crate::engine::current_profile_id(&parsed.selected_profile_id).to_string();
+            parsed.selected_profile_id = current;
+            for id in &mut parsed.failover_profile_ids {
+                *id = crate::engine::current_profile_id(id).to_string();
+            }
+            let mut seen = std::collections::HashSet::new();
+            parsed.failover_profile_ids.retain(|id| seen.insert(id.clone()));
             return parsed;
         }
     }

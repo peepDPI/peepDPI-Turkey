@@ -22,6 +22,8 @@ pub struct AutomationRuntime {
 
 pub struct InstantProcessState {
     pub child: Option<Child>,
+    /// GoodbyeDPI redirecting DNS next to a zapret engine; killed when dropped.
+    pub dns_companion: Option<Child>,
     pub pid: Option<u32>,
     pub active_profile_id: Option<String>,
     pub active_command: Option<String>,
@@ -35,6 +37,7 @@ impl Default for InstantProcessState {
     fn default() -> Self {
         Self {
             child: None,
+            dns_companion: None,
             pid: None,
             active_profile_id: None,
             active_command: None,

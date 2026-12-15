@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.0-beta.1";
+export const APP_VERSION = "1.2.0-beta.2";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,37 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.2.0-beta.2",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.2.0-beta.2 — Built-in DNS for zapret"
+      : "peepDPI v1.2.0-beta.2 — zapret için Dahili DNS",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New (Beta 2)",
+          "- **zapret profiles now get past DNS blocking on their own:** while a zapret profile runs, GoodbyeDPI runs next to it for DNS redirection only, using your selected DNS setting. You no longer need to set up Encrypted DNS (DoH). The \"Built-in DNS\" setting now applies to zapret profiles too.",
+          "- **Profiles that did not work were replaced:** the \"Standard\" and \"Split Only\" profiles, which could not open Discord in our tests, were removed. They are replaced by \"Auto TTL\" and \"TTL 5\" profiles for zapret and zapret2. If you had selected a removed profile, you are moved to the \"Auto TTL\" profile of the same engine automatically.",
+          "- In our test on a DNS-blocked connection, the zapret \"Auto TTL\" and \"TTL 5\" profiles opened Discord and every site we tried without any extra setup.",
+          "- zapret profiles currently run in **Instant Mode** only, on 64-bit Windows.",
+          "",
+          "### About this beta",
+          "This is a **beta** version and is not delivered through automatic updates; the stable release will be offered to you as an update when it comes out. We have not been able to test Discord voice chat ourselves yet. Please report on GitHub which zapret profile works with which ISP, voice chat included; we will pick the profiles for the stable release based on that. Your GoodbyeDPI profiles and settings stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler (Beta 2)",
+          "- **zapret profilleri artık DNS engelini kendisi aşıyor:** zapret profili çalışırken GoodbyeDPI yanında yalnızca DNS yönlendirmesi için çalışır ve seçili DNS ayarınızı kullanır (varsayılan: Yandex DNS, port 1253). Şifreli DNS (DoH) kurmanız artık gerekmez. \"Dahili DNS\" ayarı zapret profillerinde de geçerlidir.",
+          "- **Çalışmayan profiller değiştirildi:** Testlerimizde Discord'u açamayan \"Standart\" ve \"Yalnızca Bölme\" profilleri kaldırıldı. Yerlerine zapret ve zapret2 için \"Otomatik TTL\" ve \"TTL 5\" profilleri geldi. Kaldırılan bir profili seçmişseniz aynı motorun \"Otomatik TTL\" profiline otomatik olarak geçilir.",
+          "- DNS engeli olan bir hatta yaptığımız testte zapret \"Otomatik TTL\" ve \"TTL 5\" profilleri Discord'u ve denediğimiz tüm siteleri ek ayar yapmadan açtı.",
+          "- zapret profilleri şimdilik yalnızca **Anlık Mod**'da ve 64 bit Windows'ta çalışır.",
+          "",
+          "### Beta hakkında",
+          "Bu bir **beta** sürümüdür ve otomatik güncelleme ile gelmez; kararlı sürüm çıktığında güncelleme size otomatik olarak önerilir. Discord sesli sohbeti henüz kendimiz test edemedik. Hangi zapret profilinin hangi internet sağlayıcısında çalıştığını, sesli sohbet dahil, GitHub üzerinden bildirirseniz kararlı sürüme girecek profilleri buna göre seçeceğiz. GoodbyeDPI profilleriniz ve ayarlarınız olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-15T22:26:35Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.0-beta.2`,
+    prerelease: true,
+    assets: [],
+  },
   {
     tagName: "v1.2.0-beta.1",
     name: IS_GLOBAL_EDITION

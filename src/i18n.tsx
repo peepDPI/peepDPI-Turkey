@@ -174,84 +174,68 @@ type ProfileText = { name: string; shortLabel: string; description: string; tags
 // Experimental zapret profiles exist in both editions; the backend sends the
 // edition's language, so both languages are listed here.
 const ZAPRET_PROFILE_TEXT: Record<string, Record<ResolvedLang, ProfileText>> = {
-  zapret_standard: {
-    tr: {
-      name: "zapret — Standart (Deneysel)",
-      shortLabel: "zapret Std",
-      description:
-        "zapret motoruyla sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur; gerekirse Adaptör DNS veya Şifreli DNS kullanın.",
-      tags: ["Deneysel", "zapret", "Discord Ses"],
-    },
-    en: {
-      name: "zapret — Standard (Experimental)",
-      shortLabel: "zapret Std",
-      description:
-        "zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection; use Adapter DNS or Encrypted DNS if needed.",
-      tags: ["Experimental", "zapret", "Discord Voice"],
-    },
-  },
-  zapret_split: {
-    tr: {
-      name: "zapret — Yalnızca Bölme (Deneysel)",
-      shortLabel: "zapret Böl",
-      description:
-        "Sahte paket göndermeden yalnızca bölme yapar; en hafif zapret profili. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
-      tags: ["Deneysel", "zapret", "Discord Ses"],
-    },
-    en: {
-      name: "zapret — Split Only (Experimental)",
-      shortLabel: "zapret Split",
-      description:
-        "Splits packets without sending fakes; the lightest zapret profile. Includes Discord voice chat (UDP) support. No DNS redirection.",
-      tags: ["Experimental", "zapret", "Discord Voice"],
-    },
-  },
   zapret_autottl: {
     tr: {
       name: "zapret — Sahte Paket + Otomatik TTL (Deneysel)",
       shortLabel: "zapret TTL",
       description:
-        "Sahte paketlerin yalnızca DPI cihazına ulaşması için TTL'yi otomatik ayarlar. Standart profil çalışmazsa deneyin. Discord sesli sohbet desteği içerir. DNS yönlendirmesi yoktur.",
-      tags: ["Deneysel", "zapret", "Discord Ses"],
+        "Sahte paketlerin yalnızca DPI cihazına ulaşması için TTL'yi otomatik ayarlar. İlk olarak bunu deneyin. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
+      tags: ["Deneysel", "Dahili DNS", "Discord Ses"],
     },
     en: {
       name: "zapret — Fake + Auto TTL (Experimental)",
       shortLabel: "zapret TTL",
       description:
-        "Sets the TTL automatically so fake packets only reach the DPI device. Try it if the standard profile does not work. Includes Discord voice chat support. No DNS redirection.",
-      tags: ["Experimental", "zapret", "Discord Voice"],
+        "Sets the TTL automatically so fake packets only reach the DPI device. Try this one first. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
+      tags: ["Experimental", "Built-in DNS", "Discord Voice"],
     },
   },
-  zapret2_standard: {
+  zapret_ttl5: {
     tr: {
-      name: "zapret2 — Standart (Deneysel)",
-      shortLabel: "zapret2 Std",
+      name: "zapret — Sahte Paket + TTL 5 (Deneysel)",
+      shortLabel: "zapret TTL5",
       description:
-        "zapret'in yeni sürümüyle sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
-      tags: ["Deneysel", "zapret2", "Discord Ses"],
+        "Sahte paketleri sabit TTL 5 ile gönderir. Otomatik TTL çalışmazsa deneyin. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
+      tags: ["Deneysel", "Dahili DNS", "Discord Ses"],
     },
     en: {
-      name: "zapret2 — Standard (Experimental)",
-      shortLabel: "zapret2 Std",
+      name: "zapret — Fake + TTL 5 (Experimental)",
+      shortLabel: "zapret TTL5",
       description:
-        "The newer zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection.",
-      tags: ["Experimental", "zapret2", "Discord Voice"],
+        "Sends fake packets with a fixed TTL of 5. Try it if Auto TTL does not work. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
+      tags: ["Experimental", "Built-in DNS", "Discord Voice"],
     },
   },
-  zapret2_split: {
+  zapret2_autottl: {
     tr: {
-      name: "zapret2 — Yalnızca Bölme (Deneysel)",
-      shortLabel: "zapret2 Böl",
+      name: "zapret2 — Sahte Paket + Otomatik TTL (Deneysel)",
+      shortLabel: "zapret2 TTL",
       description:
-        "zapret'in yeni sürümüyle, sahte paket göndermeden yalnızca bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
-      tags: ["Deneysel", "zapret2", "Discord Ses"],
+        "zapret'in yeni sürümüyle, TTL'si otomatik ayarlanan sahte paketler. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
+      tags: ["Deneysel", "Dahili DNS", "Discord Ses"],
     },
     en: {
-      name: "zapret2 — Split Only (Experimental)",
-      shortLabel: "zapret2 Split",
+      name: "zapret2 — Fake + Auto TTL (Experimental)",
+      shortLabel: "zapret2 TTL",
       description:
-        "The newer zapret engine, splitting packets without fakes. Includes Discord voice chat (UDP) support. No DNS redirection.",
-      tags: ["Experimental", "zapret2", "Discord Voice"],
+        "The newer zapret engine with automatically tuned TTL on fake packets. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
+      tags: ["Experimental", "Built-in DNS", "Discord Voice"],
+    },
+  },
+  zapret2_ttl5: {
+    tr: {
+      name: "zapret2 — Sahte Paket + TTL 5 (Deneysel)",
+      shortLabel: "zapret2 TTL5",
+      description:
+        "zapret'in yeni sürümüyle, sabit TTL 5 ile sahte paketler. Discord sesli sohbet desteği içerir; DNS, GoodbyeDPI ile yönlendirilir.",
+      tags: ["Deneysel", "Dahili DNS", "Discord Ses"],
+    },
+    en: {
+      name: "zapret2 — Fake + TTL 5 (Experimental)",
+      shortLabel: "zapret2 TTL5",
+      description:
+        "The newer zapret engine with fake packets at a fixed TTL of 5. Includes Discord voice chat support; DNS is redirected through GoodbyeDPI.",
+      tags: ["Experimental", "Built-in DNS", "Discord Voice"],
     },
   },
 };
@@ -616,6 +600,8 @@ const LOG_SOURCE_EN: Record<string, string> = {
 
 const EXACT_LOG_EN: Record<string, string> = {
   "Anlık GoodbyeDPI süreci durduruldu.": "Instant GoodbyeDPI process stopped.",
+  "DNS yönlendirmesi (goodbyedpi.exe) beklenmedik şekilde kapandı. Siteler açılmazsa bağlantıyı yeniden başlatın.":
+    "DNS redirection (goodbyedpi.exe) exited unexpectedly. Restart the connection if sites do not open.",
   "Anlık modu başlatmak için Yönetici yetkisi gereklidir.":
     "Administrator privileges are required to start Instant Mode.",
   "Çalışan GoodbyeDPI Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...":
@@ -741,6 +727,17 @@ export function localizeLogMessage(
     ))
   ) {
     return `${m[1]} profiles run in Instant Mode only for now. Choose a GoodbyeDPI profile for the Windows service.`;
+  }
+  if ((m = message.match(/^DNS yönlendirmesi GoodbyeDPI ile etkin \((.+)\)\.$/))) {
+    return `DNS redirection active through GoodbyeDPI (${m[1]}).`;
+  }
+  if (
+    (m = message.match(
+      /^DNS yönlendirmesi başlatılamadı \((.+)\)\. Siteler açılmazsa Şifreli DNS \(DoH\) kullanın\.$/
+    ))
+  ) {
+    const reason = m[1].replace(/^kod: /, "code: ").replace("bilinmiyor", "unknown");
+    return `DNS redirection could not start (${reason}). Use Encrypted DNS (DoH) if sites do not open.`;
   }
   if ((m = message.match(/^Başlatılıyor \[([^\]]+)\]: (.+)$/))) {
     return `Starting [${m[1]}]: ${m[2]}`;
