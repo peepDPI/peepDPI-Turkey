@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.1.1";
+export const APP_VERSION = "1.1.2";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -9,6 +9,29 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.1.2",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.1.2 — Safer Links"
+      : "peepDPI v1.1.2 — Daha Güvenli Bağlantılar",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Safer link opening:** links you open from inside peepDPI (Release Notes, download links, Report a Bug and similar) now open only if the address really points to an official peepDPI page: peepDPI's pages on GitHub or peepdpi.com. Links that look like the official address but lead to a different site are not opened.",
+          "",
+          "Nothing changes in how peepDPI connects. Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Daha güvenli bağlantı açma:** peepDPI'ın içinden açtığınız bağlantılar (Sürüm Notları, indirme bağlantıları, Hata Bildir gibi) artık yalnızca adres gerçekten resmi peepDPI sayfalarına, yani GitHub'daki peepDPI sayfalarına veya peepdpi.com'a gidiyorsa açılır. Resmi adrese benzeyen ama başka bir siteye giden bağlantılar açılmaz.",
+          "",
+          "peepDPI'ın bağlanma şeklinde hiçbir değişiklik yoktur. Ayarlarınız, profilleriniz ve Blacklist listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-15T18:00:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.2`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.1.1",
     name: IS_GLOBAL_EDITION
