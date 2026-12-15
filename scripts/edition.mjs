@@ -116,13 +116,18 @@ function walk(dir, base = dir) {
 const startsWithAny = (file, prefixes) => prefixes.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p));
 
 /** Map of Global repository path -> Buffer with its content. */
-function globalTree() {
+function globalTree(dest) {
   const tree = new Map();
+  // When the destination checkout sits inside this repository (as in CI), never read from it.
+  const destInside = path.relative(ROOT, dest).split(path.sep).join("/");
+  const skipPrefixes = destInside && !destInside.startsWith("..") && !path.isAbsolute(destInside) ? [`${destInside}/`] : [];
   const sourceFiles = listFiles(ROOT, ["ls-files", "--cached", "--others", "--exclude-standard"]);
   for (const file of sourceFiles) {
     if (startsWithAny(file, REPO_OWN_PATHS) || startsWithAny(file, SOURCE_ONLY_PATHS)) continue;
+    if (startsWithAny(file, skipPrefixes)) continue;
     const full = path.join(ROOT, file);
-    if (!fs.existsSync(full)) continue; // deleted in the working tree
+    // Skips files deleted in the working tree and nested repositories, which git lists as "dir/".
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
     const transform = GLOBAL_TRANSFORMS[file];
     tree.set(file, transform ? Buffer.from(transform(fs.readFileSync(full, "utf8"))) : fs.readFileSync(full));
   }
@@ -154,7 +159,7 @@ function exportGlobal(dest) {
   }
   if (!GLOBAL_REMOTE.test(remote)) fail(`${dest} is not a peepDPI-Global checkout (origin: ${remote})`);
 
-  const tree = globalTree();
+  const tree = globalTree(dest);
   let written = 0;
   let removed = 0;
   for (const [file, content] of tree) {
