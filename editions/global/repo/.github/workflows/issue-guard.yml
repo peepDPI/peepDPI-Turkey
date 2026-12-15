@@ -1,0 +1,154 @@
+name: peepDPI Global Issue Guard
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce in-app bug report policy
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const crypto = require('crypto');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const trustedAssociations = new Set(['OWNER', 'COLLABORATOR', 'MEMBER']);
+
+            if (context.eventName === 'issue_comment') {
+              const comment = context.payload.comment;
+              const issue = context.payload.issue;
+              const login = comment.user?.login || '';
+              const assoc = comment.author_association || '';
+
+              if (login === 'github-actions[bot]' || login === owner || trustedAssociations.has(assoc)) {
+                core.info(`Allowed comment by trusted user ${login} (${assoc}).`);
+                return;
+              }
+
+              core.warning(`Removing unauthorized issue comment #${comment.id} by ${login}.`);
+              await github.rest.issues.deleteComment({
+                owner,
+                repo,
+                comment_id: comment.id,
+              });
+              await github.rest.issues.lock({
+                owner,
+                repo,
+                issue_number: issue.number,
+              });
+              return;
+            }
+
+            if (context.eventName === 'issues') {
+              const issue = context.payload.issue;
+              const login = issue.user?.login || '';
+              const assoc = issue.author_association || '';
+
+              if (login === owner || trustedAssociations.has(assoc)) {
+                core.info(`Allowed issue #${issue.number} opened by maintainer ${login}.`);
+                return;
+              }
+
+              const body = issue.body || '';
+              const markerRegex = /<!--\s*peepdpi-app-report:v1\s*\|\s*version=([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?)\s*\|\s*category=(connection|service|dns|driver|updater|permission|ui|other)\s*\|\s*arch=(x86_64|x86)\s*\|\s*id=([a-f0-9]{8,16})\s*\|\s*sig=([a-f0-9]{16})\s*-->/;
+              const match = body.match(markerRegex);
+
+              let valid = false;
+              let category = 'other';
+
+              if (match) {
+                const [, version, cat, arch, id, sig] = match;
+                category = cat;
+                const payload = `peepdpi-issue-guard-v1|${version}|${cat}|${arch}|${id}`;
+                const expectedSig = crypto
+                  .createHash('sha256')
+                  .update(payload)
+                  .digest('hex')
+                  .slice(0, 16);
+
+                const hasSections =
+                  (body.includes('### Hata Açıklaması') && body.includes('### Uygulama Bilgileri')) ||
+                  (body.includes('### Bug Description') && body.includes('### Application Info'));
+
+                valid = sig === expectedSig && hasSections;
+              }
+
+              if (!valid) {
+                core.warning(`Closing and locking unauthorized issue #${issue.number} by ${login}.`);
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  body: [
+                    '### This issue was closed automatically',
+                    '',
+                    'This repository **only accepts verified bug reports created from the in-app "Report Bug" menu** inside peepDPI Global.',
+                    '',
+                    '- To submit a bug report, open **peepDPI Global → Report Bug**.',
+                    '- For security vulnerabilities, please use [Private Vulnerability Reporting](https://github.com/peepDPI/peepDPI-Global/security/advisories/new).',
+                    '- For setup help and troubleshooting, see the [peepDPI Global Help (Wiki)](https://github.com/peepDPI/peepDPI-Global/wiki).',
+                  ].join('\n'),
+                });
+
+                try {
+                  await github.rest.issues.setLabels({
+                    owner,
+                    repo,
+                    issue_number: issue.number,
+                    labels: ['invalid-source'],
+                  });
+                } catch (e) {
+                  core.warning(`Could not set invalid-source label: ${e.message}`);
+                }
+
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                  state_reason: 'not_planned',
+                });
+
+                await github.rest.issues.lock({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  lock_reason: 'off-topic',
+                });
+                return;
+              }
+
+              core.info(`Verified authentic peepDPI in-app report #${issue.number} (category=${category}).`);
+              const labels = Array.from(new Set(['app-report', category]));
+              try {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  labels,
+                });
+              } catch (e) {
+                core.warning(`Could not add labels: ${e.message}`);
+              }
+
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: 'Your verified peepDPI Global in-app bug report has been received. To prevent spam, this thread is locked to maintainer responses only.',
+              });
+
+              await github.rest.issues.lock({
+                owner,
+                repo,
+                issue_number: issue.number,
+              });
+            }

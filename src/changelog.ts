@@ -8,7 +8,8 @@ export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
-export const FALLBACK_RELEASES: GithubRelease[] = [
+// Newest first. When adding a release, insert its entry at the top of this list.
+const ALL_RELEASES: GithubRelease[] = [
   {
     tagName: "v1.1.2",
     name: IS_GLOBAL_EDITION
@@ -122,11 +123,11 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
       : "peepDPI v1.0.8 — Ağ Kuralları, Uygulama İzleyici, Akıllı Failover, Discord Onarım & Mini-Widget",
     body: IS_GLOBAL_EDITION
       ? [
-          "### Highlights",
+          "### What's New",
           "- **Wi-Fi / Per-Network Profile Rules:** Automatically switches to the matching DPI profile or stops protection when moving between Wi-Fi SSIDs or Ethernet networks (supports `*` wildcards).",
           "- **Process Watcher (Auto-Trigger & Anti-Cheat Protection):** Zero-overhead native Win32 process detection that starts peepDPI when apps like `discord.exe` or `robloxplayerbeta.exe` launch, and pauses or switches to Blacklist-only mode while anti-cheat / competitive games (`vgc.exe`, `VALORANT`, `faceitclient.exe`) are running.",
           "- **Smart Profile Failover:** Periodic health check against your test URL that automatically switches to the next working backup profile in your failover chain if your ISP changes DPI filtering.",
-          "- **1-Click 'Discord Update Failed' Diagnostic & Repair:** Probes all 4 critical Discord endpoints (`discord.com`, `updates.discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`), flushes DNS, clears conflicting processes, and activates a verified profile automatically.",
+          "- **1-Click 'Discord Update Failed' Diagnostic & Repair:** Probes all 4 critical Discord endpoints (`discord.com`, `updates.discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`), flushes DNS, clears conflicting processes, and activates a verified working profile automatically.",
           "- **Blacklist `.txt` Import / Export & Remote HTTPS Sync:** Import/export plain-text domain lists or sync from any public HTTPS list URL with Merge or Replace options.",
           "- **Compact Mini-Widget Mode:** Detachable `360×192` Always-on-Top monochrome floating widget with one-click connect, live uptime, and quick profile switching.",
         ].join("\n")
@@ -147,15 +148,16 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
   {
     tagName: "v1.0.7",
     name: IS_GLOBAL_EDITION
-      ? "peepDPI Global v1.0.7 — DNS Speed Benchmark, ISP Advisor & Full TR/EN Localization"
+      ? "peepDPI Global v1.0.7 — Universal DPI Profiles, DNS Speed Benchmark & ISP Advisor"
       : "peepDPI v1.0.7 — DNS Hız Testi, İSS Algılama & Tam TR/EN Dil Desteği",
     body: IS_GLOBAL_EDITION
       ? [
-          "### Highlights",
-          "- **DNS Speed Benchmark:** Concurrently benchmarks Cloudflare, Google, AdGuard, Quad9, and Yandex DNS resolvers in milliseconds and applies the fastest resolver in one click (Windows 11 DoH, Adapter DNS, or Built-in DNS).",
-          "- **On-Demand ISP Detection & Smart Profile Advisor:** Zero-telemetry on-demand ISP/ASN lookup that highlights the best recommended DPI profile for your connection.",
-          "- **Full English & Turkish Localization (EN / TR / System):** Native bilingual UI with automatic OS language detection and instant language switching under Settings → Appearance & Language.",
-          "- **Microsoft Store (MSIX) & WinGet Packaging:** Includes `--features store` Store-compliant packaging pipeline and official WinGet manifests.",
+          "### What's New",
+          "- **7 Universal Global DPI Profiles:** Ships with worldwide presets (`-9 + Built-in DNS`, `-9 System DNS / DoH-friendly`, `-5 Balanced`, `-e 2 --native-frag` SNI split, `-9 --wrong-checksum`, `-5 --set-ttl 5`, and `-1 Safe Minimal`) plus the Custom Profile Builder.",
+          "- **DNS Speed Benchmark:** Concurrently benchmarks Cloudflare, Google, AdGuard, Quad9, and Yandex DNS resolvers over UDP and applies the fastest server to Windows 11 DoH, Adapter DNS, or Built-in DNS in one click.",
+          "- **On-Demand ISP Detection & Smart Profile Advisor:** Zero-telemetry, strictly user-triggered ISP/ASN lookup that recommends the ideal starting profile for your network.",
+          "- **Full English & Turkish Localization (EN / TR / System):** Native bilingual interface defaulting to English with instant switching from the titlebar or Settings → Appearance & Language.",
+          "- **Complete Windows Desktop Suite:** Windows 11 native DoH manager, multi-target profile benchmarking, domain Blacklist (`--blacklist`), sleep/network auto-recovery, customizable global hotkey (`Ctrl+Alt+P`), JSON backup/restore, and 5-step Emergency Network Recovery.",
         ].join("\n")
       : [
           "### Yenilikler",
@@ -164,7 +166,7 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
           "- **Tam Türkçe & İngilizce (TR / EN / Sistem) Dil Desteği:** Windows sistem dilini otomatik algılar; başlık çubuğundan veya Ayarlar → Görünüm & Dil altından anında Türkçe / English geçişi sunar (Microsoft Store `en-US` listelemesiyle tam uyumlu).",
           "- **peepDPI GitHub Organizasyonu, Microsoft Store MSIX & WinGet Altyapısı:** Proje `peepDPI/peepDPI-Turkey` ve `peepDPI/peepDPI-Global` olarak ayrıldı; `--features store` MSIX paketi ve resmi WinGet manifestleri eklendi.",
         ].join("\n"),
-    publishedAt: "2026-12-03T07:30:00Z",
+    publishedAt: IS_GLOBAL_EDITION ? "2026-12-03T07:45:00Z" : "2026-12-03T07:30:00Z",
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.7`,
     prerelease: false,
     assets: [],
@@ -277,3 +279,10 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
     assets: [],
   },
 ];
+
+// The Global edition was first released as v1.0.7; older tags exist only in the Turkey repository.
+const GLOBAL_FIRST_TAG = "v1.0.7";
+
+export const FALLBACK_RELEASES: GithubRelease[] = IS_GLOBAL_EDITION
+  ? ALL_RELEASES.slice(0, ALL_RELEASES.findIndex((release) => release.tagName === GLOBAL_FIRST_TAG) + 1)
+  : ALL_RELEASES;

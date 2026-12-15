@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.edition }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [turkey, global]
+    env:
+      VITE_EDITION: ${{ matrix.edition }}
+      CARGO_FEATURES: ${{ matrix.edition == 'global' && '--features global' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.edition }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check and build frontend
+        run: npm run build
+
+      - name: Rust tests
+        working-directory: src-tauri
+        shell: bash
+        run: cargo test --locked $CARGO_FEATURES
+
+      - name: Build installer
+        run: node scripts/edition.mjs build ${{ matrix.edition }} --ci
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: peepdpi-${{ matrix.edition }}-setup
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  global-export:
+    name: Global export is in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out peepDPI-Global
+        uses: actions/checkout@v7
+        with:
+          repository: peepDPI/peepDPI-Global
+          path: global-repo
+
+      - name: Compare exported Global tree
+        shell: bash
+        run: |
+          node scripts/edition.mjs export-global global-repo
+          cd global-repo
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::warning::peepDPI-Global differs from this source. Run 'node scripts/edition.mjs export-global <path>' and push the Global repository."
+          fi

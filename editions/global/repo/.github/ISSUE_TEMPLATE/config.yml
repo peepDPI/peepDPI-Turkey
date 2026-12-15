@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: peepDPI Global In-App Bug Reporting (Required)
+    url: https://github.com/peepDPI/peepDPI-Global/releases/latest
+    about: Bug reports are only accepted from the "Report Bug" menu inside peepDPI Global. Manually opened issues are automatically closed.
+  - name: Private Security Vulnerability Report
+    url: https://github.com/peepDPI/peepDPI-Global/security/advisories/new
+    about: Report security vulnerabilities privately instead of opening a public issue.
+  - name: peepDPI Global Help (Wiki)
+    url: https://github.com/peepDPI/peepDPI-Global/wiki
+    about: Installation, choosing a profile, antivirus warnings, and fixing connection problems.

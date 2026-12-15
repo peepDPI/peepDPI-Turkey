@@ -1,0 +1,8 @@
+{
+  "productName": "peepDPI Global",
+  "identifier": "com.peepdpi.global",
+  "windowTitle": "peepDPI Global",
+  "nsisLanguages": ["English", "Turkish"],
+  "packageName": "peepdpi-global",
+  "cargoDescription": "peepDPI Global — Minimalist Monochrome Windows DPI Bypass & Encrypted DNS (DoH) Utility"
+}
