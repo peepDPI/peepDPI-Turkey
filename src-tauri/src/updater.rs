@@ -668,6 +668,17 @@ pub fn launch_inplace_update(
     Err("Yalnızca Windows desteklenir.".into())
 }
 
+/// Only official links may be handed to the shell: the GitHub organization or the
+/// website. Prefixes end in "/" so look-alike hosts such as "peepdpi.com.example"
+/// or "github.com/peepDPI-fake" are rejected.
+fn is_official_url(url: &str) -> bool {
+    url.starts_with(&format!("{REPO_URL}/"))
+        || url == REPO_URL
+        || url.starts_with("https://github.com/peepDPI/")
+        || url == "https://peepdpi.com"
+        || url.starts_with("https://peepdpi.com/")
+}
+
 #[cfg(windows)]
 pub fn open_repo_url(url: &str) -> Result<(), String> {
     use std::ffi::OsStr;
@@ -675,10 +686,7 @@ pub fn open_repo_url(url: &str) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    let allowed = url.starts_with(REPO_URL)
-        || url.starts_with("https://github.com/peepDPI/")
-        || url.starts_with("https://peepdpi.com");
-    if !allowed {
+    if !is_official_url(url) {
         return Err("Yalnızca resmi peepDPI bağlantıları açılabilir.".into());
     }
 
@@ -708,6 +716,21 @@ pub fn open_repo_url(_url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn official_url_check_rejects_look_alikes() {
+        use super::{is_official_url, REPO_URL};
+        assert!(is_official_url(REPO_URL));
+        assert!(is_official_url(&format!("{REPO_URL}/releases/latest")));
+        assert!(is_official_url("https://github.com/peepDPI/peepDPI-Global/wiki"));
+        assert!(is_official_url("https://peepdpi.com"));
+        assert!(is_official_url("https://peepdpi.com/indir"));
+        assert!(!is_official_url("https://peepdpi.com.evil.example/x"));
+        assert!(!is_official_url("https://peepdpi.community"));
+        assert!(!is_official_url("https://github.com/peepDPI-fake/x"));
+        assert!(!is_official_url("http://peepdpi.com/"));
+        assert!(!is_official_url("file:///C:/Windows/System32/cmd.exe"));
+    }
+
     use super::*;
 
     #[test]
