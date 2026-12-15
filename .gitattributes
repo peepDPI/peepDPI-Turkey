@@ -1,0 +1,3 @@
+# zapret files are shipped byte-for-byte as released upstream.
+src-tauri/resources/zapret/** -text
+src-tauri/resources/zapret2/** -text

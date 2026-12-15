@@ -63,6 +63,11 @@
     "resources": {
       "resources/x86_64/*": "resources/x86_64/",
       "resources/x86/*": "resources/x86/",
+      "resources/zapret/x86_64/*": "resources/zapret/x86_64/",
+      "resources/zapret/filters/*": "resources/zapret/filters/",
+      "resources/zapret2/x86_64/*": "resources/zapret2/x86_64/",
+      "resources/zapret2/filters/*": "resources/zapret2/filters/",
+      "resources/zapret2/lua/*": "resources/zapret2/lua/",
       "resources/licenses/*": "resources/licenses/"
     },
     "windows": {

@@ -1,3 +1,4 @@
+use crate::engine::{zapret_profiles, EngineKind};
 use crate::models::{AppSettings, CustomDnsConfig, CustomProfile, DnsPreset, Profile};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ pub fn default_profile_id() -> &'static str {
 }
 
 #[cfg(feature = "global")]
-pub fn get_builtin_profiles() -> Vec<Profile> {
+fn goodbyedpi_builtin_profiles() -> Vec<Profile> {
     vec![
         Profile {
             id: "global_default".into(),
@@ -24,6 +25,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: true,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Recommended".into(), "Built-in DNS".into(), "Mode -9".into()],
             note: "Universal GoodbyeDPI -9 preset".into(),
         },
@@ -38,6 +40,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["System DNS".into(), "DoH Friendly".into(), "Mode -9".into()],
             note: "Pairs with Windows 11 DoH".into(),
         },
@@ -52,6 +55,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Balanced".into(), "Built-in DNS".into(), "Mode -5".into()],
             note: "Universal GoodbyeDPI -5 preset".into(),
         },
@@ -66,6 +70,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["SNI Split".into(), "Native Frag".into(), "Built-in DNS".into()],
             note: "Effective against strict HTTPS SNI filters".into(),
         },
@@ -80,6 +85,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: true,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Aggressive".into(), "Wrong Checksum".into(), "Built-in DNS".into()],
             note: "For strict stateful DPI filters".into(),
         },
@@ -94,6 +100,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["TTL 5".into(), "Built-in DNS".into(), "Mode -5".into()],
             note: "Hop-limited fake packet preset".into(),
         },
@@ -108,6 +115,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Minimal".into(), "System DNS".into(), "Mode -1".into()],
             note: "Lightest compatibility preset".into(),
         },
@@ -115,7 +123,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
 }
 
 #[cfg(not(feature = "global"))]
-pub fn get_builtin_profiles() -> Vec<Profile> {
+fn goodbyedpi_builtin_profiles() -> Vec<Profile> {
     vec![
         Profile {
             id: "turkey_default".into(),
@@ -128,6 +136,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: true,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Önerilen".into(), "Dahili DNS".into(), "TTL 5".into()],
             note: "Orijinal dosya: turkey_dnsredir.cmd".into(),
         },
@@ -142,6 +151,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "TTL 3".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative_superonline.cmd".into(),
         },
@@ -156,6 +166,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "TTL Yok".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative2_superonline.cmd".into(),
         },
@@ -170,6 +181,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "TTL 3".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative3_superonline.cmd".into(),
         },
@@ -184,6 +196,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: false,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "TTL Yok".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative4_superonline.cmd".into(),
         },
@@ -198,6 +211,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: true,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "Agresif -9".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative5_superonline.cmd".into(),
         },
@@ -212,10 +226,18 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             is_aggressive: true,
             recommended: false,
             is_custom: false,
+            engine: EngineKind::Goodbyedpi,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "Agresif -9".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative6_superonline.cmd".into(),
         },
     ]
+}
+
+/// Built-in profiles: the edition's GoodbyeDPI presets, then the experimental zapret ones.
+pub fn get_builtin_profiles() -> Vec<Profile> {
+    let mut profiles = goodbyedpi_builtin_profiles();
+    profiles.extend(zapret_profiles());
+    profiles
 }
 
 pub fn validate_custom_args(raw: &str) -> Result<Vec<String>, String> {
@@ -270,6 +292,7 @@ pub fn custom_to_profile(cp: &CustomProfile) -> Profile {
         is_aggressive,
         recommended: false,
         is_custom: true,
+        engine: EngineKind::Goodbyedpi,
         tags,
         note: "Kullanıcı tarafından oluşturulan özel profil".into(),
     }

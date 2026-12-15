@@ -16,6 +16,8 @@ pub struct Profile {
     pub is_custom: bool,
     pub tags: Vec<String>,
     pub note: String,
+    #[serde(default)]
+    pub engine: crate::engine::EngineKind,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

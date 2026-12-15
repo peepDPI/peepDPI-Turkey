@@ -260,27 +260,23 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
         }
     }
 
-    if let Some(rest) = message.strip_prefix("goodbyedpi.exe süreci sonlandı (çıkış kodu: ") {
-        if let Some(code) = rest.strip_suffix(").") {
-            let clean_code = if code == "bilinmiyor" {
-                "unknown"
-            } else {
-                code
-            };
-            return format!("goodbyedpi.exe process exited (exit code: {clean_code}).");
+    for exe in crate::engine::all_exe_names() {
+        let Some(tail) = message.strip_prefix(exe) else {
+            continue;
+        };
+        if let Some(rest) = tail.strip_prefix(" süreci sonlandı (çıkış kodu: ") {
+            if let Some(code) = rest.strip_suffix(").") {
+                let clean_code = if code == "bilinmiyor" { "unknown" } else { code };
+                return format!("{exe} process exited (exit code: {clean_code}).");
+            }
         }
-    }
-
-    if let Some(rest) = message.strip_prefix("goodbyedpi.exe hemen kapandı (kod: ") {
-        if let Some((code, _)) = rest.split_once(").") {
-            let clean_code = if code == "bilinmiyor" {
-                "unknown"
-            } else {
-                code
-            };
-            return format!(
-                "goodbyedpi.exe exited immediately (code: {clean_code}). Possible WinDivert conflict, invalid arguments, or antivirus interference."
-            );
+        if let Some(rest) = tail.strip_prefix(" hemen kapandı (kod: ") {
+            if let Some((code, _)) = rest.split_once(").") {
+                let clean_code = if code == "bilinmiyor" { "unknown" } else { code };
+                return format!(
+                    "{exe} exited immediately (code: {clean_code}). Possible WinDivert conflict, invalid arguments, or antivirus interference."
+                );
+            }
         }
     }
 
@@ -621,6 +617,8 @@ fn infer_category_from_log(entry: &LogEntry) -> &'static str {
     if msg.contains("kaspersky")
         || msg.contains("windivert")
         || msg.contains("goodbyedpi.exe bulunamadı")
+        || msg.contains("winws.exe veya windivert")
+        || msg.contains("winws2.exe veya windivert")
         || msg.contains("antivirüs")
         || msg.contains("antivirus")
     {

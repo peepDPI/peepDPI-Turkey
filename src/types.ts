@@ -25,6 +25,7 @@ export interface Profile {
   isCustom: boolean;
   tags: string[];
   note: string;
+  engine: "goodbyedpi" | "zapret" | "zapret2";
 }
 
 export interface CustomProfile {

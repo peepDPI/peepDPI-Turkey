@@ -57,6 +57,8 @@ pub struct AppState {
     pub cancel_test: Arc<AtomicBool>,
     pub is_admin: bool,
     pub arch: &'static str,
+    /// Engine whose WinDivert driver build was loaded last (see engine::prepare_driver).
+    pub last_engine: Mutex<Option<crate::engine::EngineKind>>,
 }
 
 impl AppState {
@@ -72,6 +74,7 @@ impl AppState {
             cancel_test: Arc::new(AtomicBool::new(false)),
             is_admin,
             arch,
+            last_engine: Mutex::new(None),
         }
     }
 

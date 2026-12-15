@@ -369,6 +369,14 @@ pub fn stop_existing_service() -> Result<String, String> {
     }
 }
 
+/// Stops the WinDivert driver service so the next engine loads its own driver build.
+/// The driver only stops once no process holds a handle to it.
+pub fn stop_windivert_driver() {
+    for svc in ["WinDivert", "WinDivert14"] {
+        let _ = hidden_command("sc.exe").args(["stop", svc]).output();
+    }
+}
+
 pub fn remove_all_services() -> Result<Vec<String>, String> {
     let mut results = Vec::new();
     for svc in ["GoodbyeDPI", "WinDivert", "WinDivert14"] {

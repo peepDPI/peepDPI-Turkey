@@ -169,6 +169,93 @@ const GLOBAL_PROFILE_TR: Record<
   },
 };
 
+type ProfileText = { name: string; shortLabel: string; description: string; tags: string[] };
+
+// Experimental zapret profiles exist in both editions; the backend sends the
+// edition's language, so both languages are listed here.
+const ZAPRET_PROFILE_TEXT: Record<string, Record<ResolvedLang, ProfileText>> = {
+  zapret_standard: {
+    tr: {
+      name: "zapret — Standart (Deneysel)",
+      shortLabel: "zapret Std",
+      description:
+        "zapret motoruyla sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur; gerekirse Adaptör DNS veya Şifreli DNS kullanın.",
+      tags: ["Deneysel", "zapret", "Discord Ses"],
+    },
+    en: {
+      name: "zapret — Standard (Experimental)",
+      shortLabel: "zapret Std",
+      description:
+        "zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection; use Adapter DNS or Encrypted DNS if needed.",
+      tags: ["Experimental", "zapret", "Discord Voice"],
+    },
+  },
+  zapret_split: {
+    tr: {
+      name: "zapret — Yalnızca Bölme (Deneysel)",
+      shortLabel: "zapret Böl",
+      description:
+        "Sahte paket göndermeden yalnızca bölme yapar; en hafif zapret profili. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
+      tags: ["Deneysel", "zapret", "Discord Ses"],
+    },
+    en: {
+      name: "zapret — Split Only (Experimental)",
+      shortLabel: "zapret Split",
+      description:
+        "Splits packets without sending fakes; the lightest zapret profile. Includes Discord voice chat (UDP) support. No DNS redirection.",
+      tags: ["Experimental", "zapret", "Discord Voice"],
+    },
+  },
+  zapret_autottl: {
+    tr: {
+      name: "zapret — Sahte Paket + Otomatik TTL (Deneysel)",
+      shortLabel: "zapret TTL",
+      description:
+        "Sahte paketlerin yalnızca DPI cihazına ulaşması için TTL'yi otomatik ayarlar. Standart profil çalışmazsa deneyin. Discord sesli sohbet desteği içerir. DNS yönlendirmesi yoktur.",
+      tags: ["Deneysel", "zapret", "Discord Ses"],
+    },
+    en: {
+      name: "zapret — Fake + Auto TTL (Experimental)",
+      shortLabel: "zapret TTL",
+      description:
+        "Sets the TTL automatically so fake packets only reach the DPI device. Try it if the standard profile does not work. Includes Discord voice chat support. No DNS redirection.",
+      tags: ["Experimental", "zapret", "Discord Voice"],
+    },
+  },
+  zapret2_standard: {
+    tr: {
+      name: "zapret2 — Standart (Deneysel)",
+      shortLabel: "zapret2 Std",
+      description:
+        "zapret'in yeni sürümüyle sahte paket + bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
+      tags: ["Deneysel", "zapret2", "Discord Ses"],
+    },
+    en: {
+      name: "zapret2 — Standard (Experimental)",
+      shortLabel: "zapret2 Std",
+      description:
+        "The newer zapret engine with fake packets and splitting. Includes Discord voice chat (UDP) support. No DNS redirection.",
+      tags: ["Experimental", "zapret2", "Discord Voice"],
+    },
+  },
+  zapret2_split: {
+    tr: {
+      name: "zapret2 — Yalnızca Bölme (Deneysel)",
+      shortLabel: "zapret2 Böl",
+      description:
+        "zapret'in yeni sürümüyle, sahte paket göndermeden yalnızca bölme. Discord sesli sohbet (UDP) desteği içerir. DNS yönlendirmesi yoktur.",
+      tags: ["Deneysel", "zapret2", "Discord Ses"],
+    },
+    en: {
+      name: "zapret2 — Split Only (Experimental)",
+      shortLabel: "zapret2 Split",
+      description:
+        "The newer zapret engine, splitting packets without fakes. Includes Discord voice chat (UDP) support. No DNS redirection.",
+      tags: ["Experimental", "zapret2", "Discord Voice"],
+    },
+  },
+};
+
 export function localizeProfile(profile: Profile, lang: ResolvedLang): Profile {
   if (profile.isCustom) {
     const tagMapEn: Record<string, string> = {
@@ -186,6 +273,10 @@ export function localizeProfile(profile: Profile, lang: ResolvedLang): Profile {
       ...profile,
       tags: profile.tags.map((t) => map[t] ?? t),
     };
+  }
+  const zapretText = ZAPRET_PROFILE_TEXT[profile.id];
+  if (zapretText) {
+    return { ...profile, ...zapretText[lang] };
   }
   if (lang === "en" && TURKEY_PROFILE_EN[profile.id]) {
     return { ...profile, ...TURKEY_PROFILE_EN[profile.id] };
@@ -577,8 +668,8 @@ const EXACT_LOG_EN: Record<string, string> = {
     "Instant Mode stopped via global hotkey.",
   "Uygulama sistem tepsisine küçültüldü. Tamamen kapatmak için sağ tık > Durdur ve Çıkış.":
     "Application minimized to system tray. Right-click tray icon > Stop & Quit to exit completely.",
-  "Çalışan goodbyedpi.exe süreci durduruldu.":
-    "Running goodbyedpi.exe process stopped.",
+  "Çalışan DPI motoru süreci durduruldu.":
+    "Running DPI engine process stopped.",
   "Çalışan anlık süreç yoktu.": "No active instant process was running.",
   "Servis ve WinDivert kayıtları temiz.":
     "Service and WinDivert entries are clean.",
@@ -620,19 +711,36 @@ export function localizeLogMessage(
   }
   if (
     (m = message.match(
-      /^goodbyedpi\.exe süreci sonlandı \(çıkış kodu: (.+)\)\.$/
+      /^(goodbyedpi\.exe|winws2?\.exe) süreci sonlandı \(çıkış kodu: (.+)\)\.$/
     ))
   ) {
-    const code = m[1] === "bilinmiyor" ? "unknown" : m[1];
-    return `goodbyedpi.exe process exited (exit code: ${code}).`;
+    const code = m[2] === "bilinmiyor" ? "unknown" : m[2];
+    return `${m[1]} process exited (exit code: ${code}).`;
   }
   if (
     (m = message.match(
-      /^goodbyedpi\.exe hemen kapandı \(kod: ([^)]+)\)\./
+      /^(goodbyedpi\.exe|winws2?\.exe) hemen kapandı \(kod: ([^)]+)\)\./
     ))
   ) {
-    const code = m[1] === "bilinmiyor" ? "unknown" : m[1];
-    return `goodbyedpi.exe exited immediately (code: ${code}). Possible WinDivert conflict, invalid arguments, or antivirus interference.`;
+    const code = m[2] === "bilinmiyor" ? "unknown" : m[2];
+    return `${m[1]} exited immediately (code: ${code}). Possible WinDivert conflict, invalid arguments, or antivirus interference.`;
+  }
+  if (
+    (m = message.match(
+      /^(goodbyedpi\.exe|winws2?\.exe) veya WinDivert dosyaları bulunamadı\. Antivirüs karantinasını kontrol edin\.$/
+    ))
+  ) {
+    return `${m[1]} or WinDivert files not found. Check your antivirus quarantine.`;
+  }
+  if ((m = message.match(/^(zapret2?) yalnızca 64-bit Windows'ta çalışır; bu sistem (\S+)\.$/))) {
+    return `${m[1]} only runs on 64-bit Windows; this system is ${m[2]}.`;
+  }
+  if (
+    (m = message.match(
+      /^(zapret2?) profilleri şimdilik yalnızca Anlık Mod'da çalışır\. Windows servisi için bir GoodbyeDPI profili seçin\.$/
+    ))
+  ) {
+    return `${m[1]} profiles run in Instant Mode only for now. Choose a GoodbyeDPI profile for the Windows service.`;
   }
   if ((m = message.match(/^Başlatılıyor \[([^\]]+)\]: (.+)$/))) {
     return `Starting [${m[1]}]: ${m[2]}`;

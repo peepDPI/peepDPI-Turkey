@@ -1,5 +1,6 @@
 mod automation;
 mod bug_report;
+mod engine;
 mod hotkey;
 mod models;
 mod network_tools;
@@ -23,7 +24,7 @@ use models::{
 };
 use profiles::{
     blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
-    format_args_preview, get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain,
+    get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain,
     save_settings, sync_blacklist_file, validate_custom_args,
 };
 use state::AppState;
@@ -221,6 +222,12 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 .code()
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| "bilinmiyor".into());
+            let exe_name = proc_guard
+                .active_command
+                .as_deref()
+                .and_then(|cmd| cmd.split(' ').next())
+                .unwrap_or("goodbyedpi.exe")
+                .to_string();
             proc_guard.child = None;
             proc_guard.pid = None;
             proc_guard.active_profile_id = None;
@@ -231,7 +238,7 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 app,
                 "warn",
                 "Motor",
-                format!("goodbyedpi.exe süreci sonlandı (çıkış kodu: {code_str})."),
+                format!("{exe_name} süreci sonlandı (çıkış kodu: {code_str})."),
             );
             let watchdog_on = state.settings.lock().unwrap().watchdog_enabled;
             if !watchdog_on {
@@ -363,10 +370,6 @@ async fn start_instant_internal(
     let settings = state.settings.lock().unwrap().clone();
     let profile = find_profile_in(profile_id, &settings.custom_profiles)
         .ok_or_else(|| format!("Geçersiz profil ID: {profile_id}"))?;
-    let bin_dir = system::resolve_binary_dir(app, state.arch).ok_or_else(|| {
-        "goodbyedpi.exe veya WinDivert dosyaları bulunamadı. Antivirüs karantinasını kontrol edin."
-            .to_string()
-    })?;
 
     // Avoid WinDivert conflict if Windows service is running
     let svc_status = tokio::task::spawn_blocking(system::query_service_status)
@@ -392,16 +395,20 @@ async fn start_instant_internal(
         false,
     )?;
 
-    let args = build_profile_args(
+    let launch = engine::build_launch(
+        app,
+        state.arch,
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
         bl_path.as_deref(),
-    );
-
-    let exe_path = bin_dir.join("goodbyedpi.exe");
-    let cmd_preview = format!("goodbyedpi.exe {}", format_args_preview(&args));
+    )
+    .inspect_err(|msg| state.push_log(app, "error", "Motor", msg))?;
+    engine::prepare_driver(&state.last_engine, launch.kind).await;
+    let exe_name = launch.kind.exe_name();
+    let engine_label = launch.kind.label();
+    let cmd_preview = launch.preview.clone();
 
     state.push_log(
         app,
@@ -410,15 +417,15 @@ async fn start_instant_internal(
         format!("Başlatılıyor [{}]: {}", profile.short_label, cmd_preview),
     );
 
-    let mut cmd = system::hidden_tokio_command(&exe_path.to_string_lossy());
-    cmd.current_dir(&bin_dir)
-        .args(&args)
+    let mut cmd = system::hidden_tokio_command(&launch.exe_path.to_string_lossy());
+    cmd.current_dir(&launch.work_dir)
+        .args(&launch.args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("goodbyedpi.exe başlatılamadı: {e}"))?;
+        .map_err(|e| format!("{exe_name} başlatılamadı: {e}"))?;
 
     let pid = child.id();
 
@@ -431,7 +438,7 @@ async fn start_instant_internal(
                 let clean = line.trim();
                 if !clean.is_empty() {
                     if let Some(st) = app_clone.try_state::<AppState>() {
-                        st.push_log(&app_clone, "proc", "GoodbyeDPI", clean.to_string());
+                        st.push_log(&app_clone, "proc", engine_label, clean.to_string());
                     }
                 }
             }
@@ -447,7 +454,7 @@ async fn start_instant_internal(
                 let clean = line.trim();
                 if !clean.is_empty() {
                     if let Some(st) = app_clone.try_state::<AppState>() {
-                        st.push_log(&app_clone, "warn", "GoodbyeDPI", clean.to_string());
+                        st.push_log(&app_clone, "warn", engine_label, clean.to_string());
                     }
                 }
             }
@@ -462,7 +469,7 @@ async fn start_instant_internal(
             .map(|c| c.to_string())
             .unwrap_or_else(|| "bilinmiyor".into());
         let msg = format!(
-            "goodbyedpi.exe hemen kapandı (kod: {code}). WinDivert çakışması, geçersiz parametre veya antivirüs engeli olabilir."
+            "{exe_name} hemen kapandı (kod: {code}). WinDivert çakışması, geçersiz parametre veya antivirüs engeli olabilir."
         );
         state.push_log(app, "error", "Motor", &msg);
         return Err(msg);
@@ -1049,14 +1056,14 @@ fn preview_command(state: State<'_, AppState>, profile_id: String) -> Result<Str
         None
     };
 
-    let args = build_profile_args(
+    let args = engine::profile_args(
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
         bl_path.as_deref(),
     );
-    Ok(format!("goodbyedpi.exe {}", format_args_preview(&args)))
+    Ok(engine::command_preview(profile.engine, &args))
 }
 
 #[tauri::command]
@@ -1099,11 +1106,20 @@ async fn install_service(
     let pid = profile_id.unwrap_or_else(|| settings.selected_profile_id.clone());
     let profile = find_profile_in(&pid, &settings.custom_profiles)
         .ok_or("Seçilen profil bulunamadı.")?;
+    if profile.engine != engine::EngineKind::Goodbyedpi {
+        let msg = format!(
+            "{} profilleri şimdilik yalnızca Anlık Mod'da çalışır. Windows servisi için bir GoodbyeDPI profili seçin.",
+            profile.engine.label()
+        );
+        state.push_log(&app, "warn", "Servis", &msg);
+        return Err(msg);
+    }
     let src_dir = system::resolve_binary_dir(&app, state.arch)
         .ok_or("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.")?;
 
     // Stop instant mode before installing Windows service
     let _ = stop_instant_internal(&app, &state, true).await;
+    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
 
     let bl_path = sync_blacklist_file(
         settings.blacklist_enabled,
@@ -1146,6 +1162,7 @@ async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<App
         return Err("Servisi başlatmak için Yönetici yetkisi gereklidir.".into());
     }
     let _ = stop_instant_internal(&app, &state, true).await;
+    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
     let msg = tokio::task::spawn_blocking(system::start_existing_service)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
@@ -1321,14 +1338,11 @@ async fn run_auto_profile_test(
         get_builtin_profiles()
     };
 
-    let bin_dir = match system::resolve_binary_dir(&app, state.arch) {
-        Some(dir) => dir,
-        None => {
-            state.testing.store(false, Ordering::SeqCst);
-            rebuild_tray_menu(&app, false, None);
-            return Err("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.".into());
-        }
-    };
+    if system::resolve_binary_dir(&app, state.arch).is_none() {
+        state.testing.store(false, Ordering::SeqCst);
+        rebuild_tray_menu(&app, false, None);
+        return Err("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.".into());
+    }
 
     let _ = stop_instant_internal(&app, &state, true).await;
     let svc = tokio::task::spawn_blocking(system::query_service_status)
@@ -1393,21 +1407,27 @@ async fn run_auto_profile_test(
         );
         let _ = app.emit("auto-test-progress", &results);
 
-        let args = build_profile_args(
+        let spawn_res = match engine::build_launch(
+            &app,
+            state.arch,
             profile,
             &settings.dns_preset_id,
             &settings.custom_dns,
             settings.force_dns_redir,
             None,
-        );
-        let exe_path = bin_dir.join("goodbyedpi.exe");
-
-        let spawn_res = system::hidden_tokio_command(&exe_path.to_string_lossy())
-            .current_dir(&bin_dir)
-            .args(&args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
+        ) {
+            Ok(launch) => {
+                engine::prepare_driver(&state.last_engine, launch.kind).await;
+                system::hidden_tokio_command(&launch.exe_path.to_string_lossy())
+                    .current_dir(&launch.work_dir)
+                    .args(&launch.args)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|e| e.to_string())
+            }
+            Err(msg) => Err(msg),
+        };
 
         match spawn_res {
             Ok(mut child) => {
@@ -1685,7 +1705,7 @@ async fn emergency_network_recovery(
             title: "Anlık DPI Süreci".into(),
             ok: true,
             detail: if was_running {
-                "Çalışan goodbyedpi.exe süreci durduruldu.".into()
+                "Çalışan DPI motoru süreci durduruldu.".into()
             } else {
                 "Çalışan anlık süreç yoktu.".into()
             },
@@ -2235,9 +2255,9 @@ async fn execute_failover_internal(
     }
     let _guard = TestingGuard(st.testing.clone());
 
-    let bin_dir = system::resolve_binary_dir(app, st.arch)
-        .ok_or_else(|| "goodbyedpi.exe veya WinDivert dosyaları bulunamadı.".to_string())?;
-    let exe_path = bin_dir.join("goodbyedpi.exe");
+    if system::resolve_binary_dir(app, st.arch).is_none() {
+        return Err("goodbyedpi.exe veya WinDivert dosyaları bulunamadı.".into());
+    }
 
     let settings = st.settings.lock().unwrap().clone();
     let all_profiles = get_all_profiles(&settings.custom_profiles);
@@ -2295,17 +2315,26 @@ async fn execute_failover_internal(
     let mut winner: Option<(Profile, Option<u64>)> = None;
 
     for candidate in &candidates {
-        let args = build_profile_args(
+        let launch = match engine::build_launch(
+            app,
+            st.arch,
             candidate,
             &settings.dns_preset_id,
             &settings.custom_dns,
             settings.force_dns_redir,
             bl_path.as_deref(),
-        );
+        ) {
+            Ok(launch) => launch,
+            Err(msg) => {
+                st.push_log(app, "warn", "Failover", format!("[{}] {msg}", candidate.short_label));
+                continue;
+            }
+        };
+        engine::prepare_driver(&st.last_engine, launch.kind).await;
 
-        let mut cmd = system::hidden_tokio_command(&exe_path.to_string_lossy());
-        cmd.current_dir(&bin_dir)
-            .args(&args)
+        let mut cmd = system::hidden_tokio_command(&launch.exe_path.to_string_lossy());
+        cmd.current_dir(&launch.work_dir)
+            .args(&launch.args)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
@@ -2503,13 +2532,16 @@ async fn run_discord_repair(
     {
         let _ = stop_instant_internal(&app, &state, false).await;
         let _ = tokio::task::spawn_blocking(|| {
-            let _ = system::hidden_command("taskkill.exe")
-                .args(["/F", "/IM", "goodbyedpi.exe"])
-                .output();
+            let mut kill = system::hidden_command("taskkill.exe");
+            kill.arg("/F");
+            for exe in engine::all_exe_names() {
+                kill.args(["/IM", exe]);
+            }
+            let _ = kill.output();
         })
         .await;
         tokio::time::sleep(Duration::from_millis(450)).await;
-        actions_taken.push("Birden fazla çalışan/takılı kalmış goodbyedpi.exe süreçleri temizlendi.".into());
+        actions_taken.push("Birden fazla çalışan/takılı kalmış DPI motoru süreçleri temizlendi.".into());
         cleaned_duplicates = true;
     }
 
