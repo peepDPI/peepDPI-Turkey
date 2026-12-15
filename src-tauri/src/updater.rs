@@ -57,22 +57,69 @@ fn build_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))
 }
 
-fn parse_semver(ver: &str) -> (u64, u64, u64) {
+/// Parses `v1.2.3` / `1.2.3-beta.1` into the numeric core and the pre-release part.
+fn parse_semver(ver: &str) -> ((u64, u64, u64), Option<&str>) {
     let cleaned = ver
         .trim()
         .trim_start_matches('v')
         .trim_start_matches('V');
-    let base = cleaned.split('-').next().unwrap_or(cleaned);
+    let cleaned = cleaned.split('+').next().unwrap_or(cleaned);
+    let (base, pre) = match cleaned.split_once('-') {
+        Some((base, pre)) if !pre.is_empty() => (base, Some(pre)),
+        _ => (cleaned.trim_end_matches('-'), None),
+    };
     let mut parts = base.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
     (
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
+        (
+            parts.next().unwrap_or(0),
+            parts.next().unwrap_or(0),
+            parts.next().unwrap_or(0),
+        ),
+        pre,
     )
 }
 
+/// SemVer precedence for pre-release parts: numeric identifiers compare as numbers,
+/// numeric ones sort before text ones, and a longer list wins when all shared ones match.
+fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        match (left.next(), right.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) => {
+                let ord = match (x.parse::<u64>(), y.parse::<u64>()) {
+                    (Ok(n), Ok(m)) => n.cmp(&m),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => x.cmp(y),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+        }
+    }
+}
+
+/// True when `latest` is a later version than `current`. A release outranks its own
+/// pre-releases, so `v1.2.0` is an update for `1.2.0-beta.1`.
 pub fn is_newer_version(latest: &str, current: &str) -> bool {
-    parse_semver(latest) > parse_semver(current)
+    use std::cmp::Ordering;
+    let (latest_core, latest_pre) = parse_semver(latest);
+    let (current_core, current_pre) = parse_semver(current);
+    match latest_core.cmp(&current_core) {
+        Ordering::Greater => true,
+        Ordering::Less => false,
+        Ordering::Equal => match (latest_pre, current_pre) {
+            (None, Some(_)) => true,
+            (Some(a), Some(b)) => compare_prerelease(a, b) == Ordering::Greater,
+            _ => false,
+        },
+    }
 }
 
 fn map_raw_release(r: RawGhRelease) -> GithubRelease {
@@ -716,6 +763,22 @@ pub fn open_repo_url(_url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn version_comparison_handles_prereleases() {
+        use super::is_newer_version as newer;
+        assert!(newer("v1.2.0", "1.1.2"));
+        assert!(!newer("v1.1.2", "1.1.2"));
+        assert!(!newer("v1.1.2", "1.2.0-beta.1"));
+        assert!(newer("v1.2.0-beta.1", "1.1.2"));
+        assert!(newer("v1.2.0", "1.2.0-beta.1"));
+        assert!(!newer("v1.2.0-beta.1", "1.2.0"));
+        assert!(newer("v1.2.0-beta.2", "1.2.0-beta.1"));
+        assert!(newer("v1.2.0-beta.10", "1.2.0-beta.2"));
+        assert!(newer("v1.2.0-rc.1", "1.2.0-beta.3"));
+        assert!(!newer("v1.2.0-beta.1", "1.2.0-beta.1"));
+        assert!(newer("V1.10.0", "1.9.9"));
+    }
+
     #[test]
     fn official_url_check_rejects_look_alikes() {
         use super::{is_official_url, REPO_URL};
