@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.1";
+export const APP_VERSION = "1.2.2";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,31 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.2.2",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.2.2 — No More Leftover Engines"
+      : "peepDPI v1.2.2 — Motorlar Artık Arkada Kalmıyor",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Engines close together with peepDPI:** when peepDPI ended unexpectedly (a crash, ending it in Task Manager, or signing out), the GoodbyeDPI and zapret engines could keep running in the background. Now Windows closes them however peepDPI ends.",
+          "- **Leftover engines are cleaned up:** when peepDPI starts and before it connects, it finds and closes engines left over from an earlier session, so two engines never run at once and break Discord or websites. The Windows service and other programs are not affected.",
+          "",
+          "Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Bağlantı motorları uygulamayla birlikte kapanır:** peepDPI beklenmedik şekilde kapandığında (çökme, Görev Yöneticisi'nden sonlandırma ya da oturum kapatılırken) GoodbyeDPI ve zapret motorları arkada çalışmaya devam edebiliyordu. Artık peepDPI nasıl kapanırsa kapansın Windows bu motorları da kapatır.",
+          "- **Arkada kalan motorlar temizlenir:** peepDPI açılırken ve bağlanmadan önce, önceki bir oturumdan kalmış motorları bulup kapatır. Böylece aynı anda iki motor çalışıp Discord'da ya da sitelerde bağlantı sorunlarına yol açmaz. Windows servisi ve başka programlar bundan etkilenmez.",
+          "",
+          "Ayarlarınız, profilleriniz ve Site Listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-16T21:38:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.2`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.2.1",
     name: IS_GLOBAL_EDITION

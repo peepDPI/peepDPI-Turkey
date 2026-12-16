@@ -5,6 +5,7 @@ mod hotkey;
 mod models;
 mod network_tools;
 mod notifications;
+mod process_guard;
 mod profiles;
 mod single_instance;
 mod state;
@@ -374,6 +375,13 @@ async fn stop_instant_internal(
     }
 }
 
+/// Ends engines an earlier session left running (see `engine::end_leftover_engines`) and logs it.
+async fn end_leftover_engines_logged(app: &AppHandle, state: &AppState) {
+    if engine::end_leftover_engines(app, state.arch).await > 0 {
+        state.push_log(app, "warn", "Motor", "Önceki oturumdan kalan bağlantı motorları kapatıldı.");
+    }
+}
+
 /// Starts the DNS companion of a zapret launch and logs the outcome. The engine keeps
 /// running when the companion fails: DNS may still work through DoH.
 async fn start_dns_companion_logged(
@@ -434,6 +442,7 @@ async fn start_instant_internal(
 
     // Stop any previous instant process
     let _ = stop_instant_internal(app, state, !from_watchdog).await;
+    end_leftover_engines_logged(app, state).await;
 
     let bl_path = sync_blacklist_file(
         settings.blacklist_enabled,
@@ -469,8 +478,7 @@ async fn start_instant_internal(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = cmd
-        .spawn()
+    let mut child = process_guard::spawn_bound(&mut cmd)
         .map_err(|e| format!("{exe_name} başlatılamadı: {e}"))?;
 
     let pid = child.id();
@@ -1475,13 +1483,12 @@ async fn run_auto_profile_test(
         ) {
             Ok(launch) => {
                 engine::prepare_driver(&state.last_engine, launch.kind).await;
-                match system::hidden_tokio_command(&launch.exe_path.to_string_lossy())
-                    .current_dir(&launch.work_dir)
+                let mut cmd = system::hidden_tokio_command(&launch.exe_path.to_string_lossy());
+                cmd.current_dir(&launch.work_dir)
                     .args(&launch.args)
                     .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                {
+                    .stderr(Stdio::null());
+                match process_guard::spawn_bound(&mut cmd) {
                     Ok(child) => {
                         // Same order as Instant Mode: the engine loads its driver first.
                         let companion = if launch.dns_companion.is_some() {
@@ -2420,7 +2427,7 @@ async fn execute_failover_internal(
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
-        if let Ok(mut child) = cmd.spawn() {
+        if let Ok(mut child) = process_guard::spawn_bound(&mut cmd) {
             let companion = if launch.dns_companion.is_some() {
                 tokio::time::sleep(Duration::from_millis(450)).await;
                 engine::start_dns_companion(&launch).await.ok().flatten()
@@ -4080,6 +4087,10 @@ pub fn run() {
                         .unwrap_or_default();
                     if svc.running {
                         rebuild_tray_menu(&app_handle, true, Some(TRAY_SERVICE_LABEL));
+                    } else if admin {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            end_leftover_engines_logged(&app_handle, &st).await;
+                        }
                     }
                 });
             }

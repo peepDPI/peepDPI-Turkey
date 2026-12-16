@@ -161,6 +161,9 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
     // Exact matches
     match message {
         "Bağlantı durduruldu." => return "Connection stopped.".into(),
+        "Önceki oturumdan kalan bağlantı motorları kapatıldı." => {
+            return "Connection engines left over from an earlier session were stopped.".into()
+        }
         "Anlık modu başlatmak için Yönetici yetkisi gereklidir." => {
             return "Administrator privileges are required to start Instant Mode.".into()
         }

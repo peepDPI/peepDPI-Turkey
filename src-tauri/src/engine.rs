@@ -5,6 +5,7 @@
 //! engine changes, because each engine ships its own build of the driver.
 
 use crate::models::{CustomDnsConfig, Profile};
+use crate::process_guard;
 use crate::profiles::{build_profile_args, dns_redirect_args, format_args_preview, resolve_dns_config};
 use crate::system;
 use serde::{Deserialize, Serialize};
@@ -234,15 +235,14 @@ pub async fn start_dns_companion(launch: &EngineLaunch) -> Result<Option<Child>,
     let Some(c) = &launch.dns_companion else {
         return Ok(None);
     };
-    let mut child = system::hidden_tokio_command(&c.exe_path.to_string_lossy())
-        .current_dir(&c.work_dir)
+    let mut cmd = system::hidden_tokio_command(&c.exe_path.to_string_lossy());
+    cmd.current_dir(&c.work_dir)
         .args(&c.args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| e.to_string())?;
+        .kill_on_drop(true);
+    let mut child = process_guard::spawn_bound(&mut cmd).map_err(|e| e.to_string())?;
     tokio::time::sleep(Duration::from_millis(300)).await;
     if let Ok(Some(status)) = child.try_wait() {
         let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "bilinmiyor".into());
@@ -289,6 +289,35 @@ pub async fn prepare_driver(last_engine: &Mutex<Option<EngineKind>>, next: Engin
 /// Image names of every engine, for cleaning up stray processes.
 pub fn all_exe_names() -> impl Iterator<Item = &'static str> {
     EngineKind::ALL.into_iter().map(EngineKind::exe_name)
+}
+
+/// Folders this app starts engines from. The Windows service runs its own copies from
+/// ProgramData, so those are not included.
+fn engine_roots(app: &AppHandle, arch: &str) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = system::resolve_binary_dir(app, arch).into_iter().collect();
+    roots.extend(
+        [EngineKind::Zapret, EngineKind::Zapret2]
+            .into_iter()
+            .filter_map(|kind| resolve_zapret_root(app, kind)),
+    );
+    roots
+}
+
+/// Ends engines from this app's folders that this session did not start, such as engines
+/// an earlier session left running when it ended without cleanup. Does nothing while the
+/// Windows service runs, in case it fell back to running from these folders.
+/// Returns how many processes were ended.
+pub async fn end_leftover_engines(app: &AppHandle, arch: &str) -> usize {
+    let roots = engine_roots(app, arch);
+    let names: Vec<&'static str> = all_exe_names().collect();
+    tokio::task::spawn_blocking(move || {
+        if system::query_service_status().running {
+            return 0;
+        }
+        process_guard::end_leftover_engines(&names, &roots)
+    })
+    .await
+    .unwrap_or(0)
 }
 
 fn args(list: &[&str]) -> Vec<String> {

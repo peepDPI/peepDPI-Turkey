@@ -600,6 +600,8 @@ const LOG_SOURCE_EN: Record<string, string> = {
 
 const EXACT_LOG_EN: Record<string, string> = {
   "Bağlantı durduruldu.": "Connection stopped.",
+  "Önceki oturumdan kalan bağlantı motorları kapatıldı.":
+    "Connection engines left over from an earlier session were stopped.",
   "DNS yönlendirmesi (goodbyedpi.exe) beklenmedik şekilde kapandı. Siteler açılmazsa bağlantıyı yeniden başlatın.":
     "DNS redirection (goodbyedpi.exe) exited unexpectedly. Restart the connection if sites do not open.",
   "Anlık modu başlatmak için Yönetici yetkisi gereklidir.":
