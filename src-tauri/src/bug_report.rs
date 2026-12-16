@@ -160,7 +160,7 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
 
     // Exact matches
     match message {
-        "Anlık GoodbyeDPI süreci durduruldu." => return "Instant GoodbyeDPI process stopped.".into(),
+        "Bağlantı durduruldu." => return "Connection stopped.".into(),
         "Anlık modu başlatmak için Yönetici yetkisi gereklidir." => {
             return "Administrator privileges are required to start Instant Mode.".into()
         }
@@ -520,8 +520,8 @@ fn localize_diag_check(check: &DiagnosticCheck, is_en: bool) -> (String, String,
                 .replace("Beklemede", "Standby")
                 .replace("Bilinmiyor", "Unknown")
                 .replace(
-                    "Anlık mod çalışıyorsa bu normaldir. Eğer GoodbyeDPI kapalıyken sürücü takılı kaldıysa WinDivert servislerini temizleyebilirsiniz.",
-                    "This is normal while Instant Mode is running. If GoodbyeDPI is closed and the driver is stuck, clean WinDivert services.",
+                    "peepDPI bağlıyken bu normaldir. Bağlantı kapalıyken de yüklü kalıyorsa \"Takılı Sürücüyü Temizle\" düğmesini kullanın.",
+                    "This is normal while peepDPI is connected. If it stays loaded after disconnecting, use \"Clean Up Driver\".",
                 )
                 .replace(
                     "Sistem temiz; anlık mod veya Windows servisi sorunsuz başlatılabilir.",

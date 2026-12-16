@@ -119,7 +119,7 @@ export function Titlebar({
           <button
             type="button"
             onClick={onEnterMiniMode}
-            title={tr("Mini-Widget Modu", "Mini-Widget Mode")}
+            title={tr("Mini Pencere", "Mini Window")}
             className="h-6 px-2 rounded-md inline-flex items-center gap-1 text-[10px] font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
           >
             <Minimize2 className="w-3 h-3" />

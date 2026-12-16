@@ -231,11 +231,15 @@ async fn fetch_releases_list_only() -> Result<Vec<GithubRelease>, String> {
     let raw: Vec<RawGhRelease> = serde_json::from_str(&text)
         .map_err(|e| format!("Release verisi ayrıştırılamadı: {e}"))?;
 
-    Ok(raw
-        .into_iter()
-        .filter(|r| !r.draft)
+    Ok(stable_releases(raw))
+}
+
+/// Drafts and pre-releases (betas) are never shown in the app or offered as updates.
+fn stable_releases(raw: Vec<RawGhRelease>) -> Vec<GithubRelease> {
+    raw.into_iter()
+        .filter(|r| !r.draft && !r.prerelease)
         .map(map_raw_release)
-        .collect())
+        .collect()
 }
 
 pub async fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
@@ -777,6 +781,22 @@ mod tests {
         assert!(newer("v1.2.0-rc.1", "1.2.0-beta.3"));
         assert!(!newer("v1.2.0-beta.1", "1.2.0-beta.1"));
         assert!(newer("V1.10.0", "1.9.9"));
+    }
+
+    #[test]
+    fn release_list_hides_betas_and_drafts() {
+        let json = r#"[
+            {"tag_name":"v1.2.0","html_url":"https://x/1","prerelease":false,"draft":false},
+            {"tag_name":"v1.2.0-beta.2","html_url":"https://x/2","prerelease":true,"draft":false},
+            {"tag_name":"v1.3.0","html_url":"https://x/3","prerelease":false,"draft":true},
+            {"tag_name":"v1.1.2","html_url":"https://x/4"}
+        ]"#;
+        let raw: Vec<super::RawGhRelease> = serde_json::from_str(json).unwrap();
+        let tags: Vec<String> = super::stable_releases(raw)
+            .into_iter()
+            .map(|r| r.tag_name)
+            .collect();
+        assert_eq!(tags, vec!["v1.2.0", "v1.1.2"]);
     }
 
     #[test]

@@ -60,13 +60,13 @@ export function Sidebar({
     {
       id: "profiles",
       label: tr("Profiller & DNS", "Profiles & DNS"),
-      subtitle: tr("Profiller, Blacklist & DNS", "Profiles, Blacklist & DNS"),
+      subtitle: tr("Profiller, Site Listesi & DNS", "Profiles, Blacklist & DNS"),
       icon: Sliders,
     },
     {
       id: "autotest",
       label: tr("Otomatik Test", "Auto Benchmark"),
-      subtitle: tr("Çalışan profili bul", "Find fastest profile"),
+      subtitle: tr("Çalışan profili bul", "Find a working profile"),
       icon: FlaskConical,
     },
     {
@@ -78,7 +78,7 @@ export function Sidebar({
     {
       id: "diagnostics",
       label: tr("Tanı & Loglar", "Diagnostics"),
-      subtitle: tr("Sorun giderme & konsol", "Recovery & console"),
+      subtitle: tr("Sorun giderme & kayıtlar", "Troubleshooting & logs"),
       icon: Terminal,
     },
   ];

@@ -33,12 +33,12 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 
 ## Download & Install
 
-1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.2.0_x64-setup.exe`**.
+1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.2.1_x64-setup.exe`**.
 2. Run it and follow the setup wizard.
 3. Open **peepDPI Global** and click **Yes** when Windows asks for administrator permission. peepDPI needs this to work with your network connection.
 4. The 3-step welcome wizard checks your system and helps you pick a profile. Or just click **Connect**.
 
-**Prefer not to install?** Download **`peepDPI-Global_1.2.0_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
+**Prefer not to install?** Download **`peepDPI-Global_1.2.1_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
 
 > Only download peepDPI from this GitHub page or [peepdpi.com/en](https://peepdpi.com/en). Copies from other sites may be modified.
 
@@ -48,7 +48,7 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 Each release includes a `SHA256SUMS.txt` file. Open PowerShell in your Downloads folder and run:
 
 ```powershell
-Get-FileHash .\peepDPI-Global_1.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI-Global_1.2.1_x64-setup.exe -Algorithm SHA256
 ```
 
 The code it prints should match the line for that file in `SHA256SUMS.txt`.
@@ -60,7 +60,7 @@ The code it prints should match the line for that file in `SHA256SUMS.txt`.
 
 **Connect easily**
 - Connect or disconnect with one click, from the system tray, or from anywhere with **Ctrl+Alt+P** (you can change this shortcut).
-- Use the small, always-on-top **Mini-Widget** if you don't want the full window open.
+- Use the small, always-on-top **Mini Window** if you don't want the full window open.
 - Start automatically with Windows, quietly in the system tray.
 
 **Find what works on your connection**

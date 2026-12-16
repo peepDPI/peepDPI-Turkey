@@ -55,7 +55,7 @@ peepDPI yalnızca şu durumlarda internete bağlanır:
 - Uygulama penceresi yalnızca peepDPI'ın kendi dosyalarını yükleyebilir ve dış sitelere bağlanamaz (Content Security Policy).
 
 ### Girdilerinizin güvenli işlenmesi
-- Özel profil parametreleri, Blacklist alan adları ve DNS adresleri kullanılmadan önce sıkı izin listelerine göre kontrol edilir.
+- Özel profil parametreleri, Site Listesi'ndeki adresler ve DNS adresleri kullanılmadan önce sıkı izin listelerine göre kontrol edilir.
 - GoodbyeDPI, komut kabuğu kullanılmadan doğrudan başlatılır. Windows ayar değişikliklerine (DNS, Şifreli DNS, Defender dışlamaları) yalnızca bu kontrollerden geçmiş değerler aktarılır.
 
 ### Sisteminizde yalnızca siz istediğinizde değişiklik
@@ -75,7 +75,7 @@ peepDPI, dijital olarak imzalı ve açık kaynaklı bir ağ sürücüsü olan **
 İndirdiğiniz dosyanın resmi ve değiştirilmemiş olduğunu kontrol etmek için PowerShell'de şunu çalıştırıp sonucu [sürüm sayfasındaki](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) `SHA256SUMS.txt` ile karşılaştırın:
 
 ```powershell
-Get-FileHash .\peepDPI_1.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI_1.2.1_x64-setup.exe -Algorithm SHA256
 ```
 
 peepDPI'ı yalnızca [GitHub Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) veya [peepdpi.com](https://peepdpi.com) adresinden indirin. Pakete dahil açık kaynak bileşenler ve lisansları [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) dosyasında listelenmiştir.

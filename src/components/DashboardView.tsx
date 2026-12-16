@@ -173,8 +173,8 @@ export function DashboardView({
               </p>
               <p className="text-zinc-600 dark:text-zinc-400">
                 {tr(
-                  "WinDivert sürücüsünü ve Windows servislerini çalıştırmak için peepDPI'ı Yönetici olarak başlatmalısınız.",
-                  "To run the WinDivert driver, manage Windows Services, or modify system DNS/DoH, elevate peepDPI as Administrator."
+                  "Bağlanmak, Windows servisini kullanmak ve DNS ayarlarını değiştirmek için peepDPI'ı yönetici olarak başlatın.",
+                  "Run peepDPI as administrator to connect, use the Windows service or change DNS settings."
                 )}
               </p>
             </div>
@@ -196,14 +196,14 @@ export function DashboardView({
             <div className="text-xs">
               <p className="font-semibold">
                 {tr(
-                  "goodbyedpi.exe veya WinDivert dosyaları eksik",
-                  "goodbyedpi.exe or WinDivert files are missing"
+                  "peepDPI'ın çalışması için gereken dosyalar eksik",
+                  "Files peepDPI needs are missing"
                 )}
               </p>
               <p className="opacity-75">
                 {tr(
-                  "Antivirüs karantinasını kontrol edin veya Tanı sekmesini açın.",
-                  "Check your antivirus quarantine or open the Diagnostics tab."
+                  "Antivirüsünüz bu dosyaları karantinaya almış olabilir. Ayrıntılar için Tanı & Loglar ekranını açın.",
+                  "Your antivirus may have quarantined them. Open the Diagnostics screen for details."
                 )}
               </p>
             </div>
@@ -290,9 +290,7 @@ export function DashboardView({
               className={`w-3.5 h-3.5 ${anyActive ? "animate-pulse" : ""}`}
             />
             {isInstantRunning
-              ? `${tr("Anlık Mod Çalışıyor", "Instant Mode Running")} · PID ${
-                  status?.instantPid ?? "-"
-                }`
+              ? tr("Anlık Mod Çalışıyor", "Instant Mode Running")
               : isServiceRunning
               ? tr(
                   "Windows Servisi Arka Planda Aktif",
@@ -375,8 +373,8 @@ export function DashboardView({
               )
             ) : (
               tr(
-                "Tek tıkla siyah CMD penceresi olmadan arka planda çalıştırın. VPN değildir, oyun pingini etkilemez.",
-                "Run silently in the background with one click — no console windows, not a VPN, zero added gaming ping."
+                "Tek tıkla bağlanın; peepDPI arka planda sessizce çalışır. VPN değildir, trafiğiniz başka bir sunucuya yönlendirilmez.",
+                "Connect with one click; peepDPI runs quietly in the background. It is not a VPN: your traffic is not routed through another server."
               )
             )}
           </p>
@@ -417,7 +415,7 @@ export function DashboardView({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                {tr("Servis & WinDivert Kaldır", "Remove Service & WinDivert")}
+                {tr("Servisi ve Sürücüyü Kaldır", "Remove Service & Driver")}
               </button>
             </div>
           )}
@@ -433,7 +431,7 @@ export function DashboardView({
               <div className="flex items-center gap-2">
                 <Wifi className="w-4 h-4 text-zinc-900 dark:text-white" />
                 <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("Hızlı Erişim Kontrolü", "Quick Connectivity Probe")}
+                  {tr("Hızlı Bağlantı Testi", "Quick Connection Test")}
                 </h3>
               </div>
               <button
@@ -461,7 +459,7 @@ export function DashboardView({
                 {probing ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  tr("Test Et", "Probe")
+                  tr("Test Et", "Test")
                 )}
               </button>
             </div>
@@ -511,7 +509,7 @@ export function DashboardView({
           <div>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                {tr("Seçili Profil Özeti", "Active Profile Summary")}
+                {tr("Seçili Profil", "Selected Profile")}
               </h3>
               <button
                 onClick={() => onNavigate("profiles")}
@@ -544,8 +542,8 @@ export function DashboardView({
               <div className="mt-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-2 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-zinc-700 dark:text-zinc-300">
                   {tr(
-                    "Bu profil dahili DNS içermez; sistem DNS'i önerilir.",
-                    "This profile uses system DNS; set Adapter DNS or Windows 11 DoH."
+                    "Bu profil DNS yönlendirmesi yapmaz. Siteler açılmazsa Adaptör DNS ekranından bir DNS sunucusu seçin.",
+                    "This profile does not redirect DNS. If sites do not open, pick a DNS server on the Adapter DNS screen."
                   )}
                 </span>
                 <button
@@ -651,7 +649,7 @@ export function DashboardView({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                       {tr(
-                        "Canlı Bağlantı Sağlık Monitörü",
+                        "Canlı Bağlantı İzleme",
                         "Live Connection Health Monitor"
                       )}
                     </h3>
@@ -664,8 +662,8 @@ export function DashboardView({
                   </div>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {tr(
-                      "Yalnızca bağlantı açıkken ve bu ekran görünürken hedef gecikmesini 8 sn aralıkla izler.",
-                      "Samples target latency every 8s only while connected and viewing the Dashboard."
+                      "Yalnızca bağlıyken ve bu ekran açıkken, test adresinin yanıt süresini 8 saniyede bir ölçer.",
+                      "Measures the response time of your test address every 8 seconds, only while connected and this screen is open."
                     )}
                   </p>
                 </div>
@@ -760,8 +758,8 @@ export function DashboardView({
                   <div className="h-16 flex items-center justify-center text-[11px] text-zinc-500">
                     {anyActive
                       ? tr(
-                          "İlk canlı gecikme ölçümü bekleniyor...",
-                          "Waiting for first live latency sample..."
+                          "İlk ölçüm bekleniyor...",
+                          "Waiting for the first measurement..."
                         )
                       : tr(
                           "Grafiği görmek için bağlanın veya 'Ölç' düğmesine tıklayın.",
@@ -774,7 +772,7 @@ export function DashboardView({
                     {tr("Son 24 örnek", "Last 24 samples")} ({healthSamples.length})
                   </span>
                   <span>
-                    {tr("Tavan:", "Scale:")} {maxMs} ms
+                    {tr("Ölçek:", "Scale:")} {maxMs} ms
                   </span>
                 </div>
               </div>
@@ -835,18 +833,18 @@ export function DashboardView({
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    "İSS Algılama & Akıllı Profil Önerisi",
-                    "ISP Detection & Smart Profile Advisor"
+                    "İnternet Sağlayıcınıza Göre Profil Önerisi",
+                    "Profile Suggestion for Your ISP"
                   )}
                 </h3>
                 <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500">
-                  {tr("İsteğe Bağlı · Sıfır Telemetri", "On-Demand · Zero Telemetry")}
+                  {tr("Yalnızca siz tıklayınca çalışır", "Runs only when you click")}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {tr(
-                  "Yalnızca tıkladığınızda internet servis sağlayıcınızı algılar ve hattınız için en uyumlu profili önerir.",
-                  "Only runs when clicked — detects your ISP/ASN and highlights the best starting DPI profile for your network."
+                  "Tıkladığınızda internet adresinizin hangi sağlayıcıya ait olduğu çevrimiçi bir servisten (ipwho.is) sorgulanır ve hattınız için başlangıç profili önerilir.",
+                  "When you click, an online service (ipwho.is) is asked which provider your internet address belongs to, and a starting profile is suggested for your connection."
                 )}
               </p>
             </div>

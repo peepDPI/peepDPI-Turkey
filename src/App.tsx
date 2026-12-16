@@ -860,8 +860,8 @@ export default function App() {
       showToast(
         "success",
         tr(
-          "GoodbyeDPI ve WinDivert servisleri sistemden temizlendi.",
-          "GoodbyeDPI and WinDivert services removed cleanly."
+          "peepDPI servisi ve sürücüsü sistemden kaldırıldı.",
+          "peepDPI's service and driver were removed."
         )
       );
     } catch (e) {
@@ -913,12 +913,12 @@ export default function App() {
           working > 0 ? "success" : "error",
           working > 0
             ? tr(
-                `Test tamamlandı: ${working} çalışan profil bulundu.`,
-                `Benchmark complete: ${working} working profiles found.`
+                `Test tamamlandı: ${working} profil çalışıyor.`,
+                `Test complete: ${working} profiles work.`
               )
             : tr(
-                "Test tamamlandı: Hiçbir profil hedeflere ulaşamadı.",
-                "Benchmark complete: No profile reached the targets."
+                "Test tamamlandı: Hiçbir profil seçtiğiniz siteleri açamadı.",
+                "Test complete: no profile could open the sites you picked."
               )
         );
       } catch (e) {
@@ -1021,7 +1021,7 @@ export default function App() {
       } else {
         showToast(
           "error",
-          tr("DNS hız testi yanıt alamadı.", "DNS speed benchmark received no replies.")
+          tr("DNS hız testinde hiçbir sunucu yanıt vermedi.", "No DNS server answered the speed test.")
         );
       }
     } catch (e) {
@@ -1090,7 +1090,7 @@ export default function App() {
               "Emergency Network Recovery completed: services and DNS reset cleanly."
             )
           : tr(
-              "Acil Ağ Kurtarma kısmen tamamlandı; adımları kontrol edin.",
+              "Acil Ağ Kurtarma kısmen tamamlandı; ayrıntılar için adımlara bakın.",
               "Emergency Network Recovery partially completed; review steps below."
             )
       );
@@ -1293,7 +1293,7 @@ export default function App() {
       showToast(
         "success",
         tr(
-          `Uzak listeden ${res.fetchedCount} alan adı eşitlendi (Toplam: ${nextDomains.length}).`,
+          `İnternetteki listeden ${res.fetchedCount} site alındı (toplam: ${nextDomains.length}).`,
           `Synced ${res.fetchedCount} domains from remote list (Total: ${nextDomains.length}).`
         )
       );
@@ -1558,8 +1558,8 @@ export default function App() {
           </h3>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
             {tr(
-              "Sistem tepsisine küçülterek arka planda çalışmaya devam edebilir veya DPI motorunu durdurup tamamen çıkabilirsiniz.",
-              "Keep protecting in the background from the system tray, or stop the DPI engine and exit completely."
+              "peepDPI'ı sistem tepsisine küçültüp arka planda çalıştırmaya devam edebilir ya da bağlantıyı durdurup tamamen çıkabilirsiniz.",
+              "Keep peepDPI running in the system tray, or stop the connection and exit completely."
             )}
           </p>
         </div>

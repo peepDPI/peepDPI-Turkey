@@ -156,14 +156,14 @@ export function AdapterDnsView({
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
             {tr(
-              "Windows Adaptör DNS, DoH & DNS Hız Testi",
-              "Windows Adapter DNS, DoH & DNS Benchmark"
+              "Adaptör DNS",
+              "Adapter DNS"
             )}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {tr(
-              "DNS gecikmelerini ölçüp en hızlısını bulun, Windows 11'de Şifreli DNS (DoH) açın veya adaptör DNS'inizi DHCP'ye sıfırlayın.",
-              "Benchmark DNS latency to find the fastest resolver, enable native Windows 11 DNS-over-HTTPS (DoH), or reset to DHCP."
+              "DNS sunucularının hızını ölçün, Windows 11'de Şifreli DNS (DoH) açın ya da ağ bağlantınızın DNS ayarını değiştirin.",
+              "Measure DNS server speed, turn on Encrypted DNS (DoH) on Windows 11, or change your connection's DNS setting."
             )}
           </p>
         </div>
@@ -175,7 +175,7 @@ export function AdapterDnsView({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
           >
             <Eraser className="w-3.5 h-3.5" />
-            {tr("DNS Önbelleği Temizle", "Flush DNS Cache")}
+            {tr("DNS Önbelleğini Temizle", "Flush DNS Cache")}
           </button>
           <button
             onClick={onRefresh}
@@ -195,8 +195,8 @@ export function AdapterDnsView({
         <Info className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" />
         <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
           {tr(
-            "Dahili DNS yönlendirmesi içermeyen profillerde (ör. Alternatif 1, 2 ve 6) bu ekrandan Cloudflare (1.1.1.1) veya Yandex (77.88.8.8) tanımlamanız önerilir. Windows 11 kullanıcıları aşağıdan Şifreli DNS (DoH) ile sorgularını HTTPS üzerinden koruyabilir.",
-            "For profiles without internal DNS redirection, configure Cloudflare (1.1.1.1) or Google (8.8.8.8) here. Windows 11 users can enable native DNS-over-HTTPS (DoH) below to encrypt DNS queries."
+            "Dahili DNS kullanmayan bir profille siteler açılmazsa buradan Cloudflare (1.1.1.1) veya Yandex (77.88.8.8) gibi bir DNS sunucusu seçin. Windows 11 kullanıyorsanız Şifreli DNS (DoH) ile DNS sorgularınızı gizleyebilirsiniz.",
+            "If sites do not open with a profile that has no Built-in DNS, pick a DNS server such as Cloudflare (1.1.1.1) or Google (8.8.8.8) here. On Windows 11 you can also turn on Encrypted DNS (DoH) to hide your DNS queries."
           )}
         </p>
       </div>
@@ -204,7 +204,7 @@ export function AdapterDnsView({
       {/* Adapter List */}
       <div className="space-y-2.5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          {tr("Aktif Ağ Adaptörleri", "Active Network Adapters")}
+          {tr("Etkin Ağ Bağlantıları", "Active Network Adapters")}
         </h3>
         {loading && adapters.length === 0 ? (
           <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-8 flex items-center justify-center gap-2 text-xs text-zinc-500">
@@ -214,7 +214,7 @@ export function AdapterDnsView({
         ) : adapters.length === 0 ? (
           <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-6 text-center text-xs text-zinc-500">
             {tr(
-              "Aktif (bağlı) ağ adaptörü bulunamadı.",
+              "Bağlı bir ağ bağlantısı bulunamadı.",
               "No active network adapter found."
             )}
           </div>
@@ -272,7 +272,7 @@ export function AdapterDnsView({
                         }`}
                       >
                         {adapter.isDhcpDns
-                          ? tr("Otomatik (DHCP)", "Automatic (DHCP)")
+                          ? tr("Otomatik", "Automatic")
                           : tr("Özel DNS", "Custom DNS")}
                       </span>
                     </div>
@@ -332,12 +332,12 @@ export function AdapterDnsView({
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("DNS Hız Testi (DNS Benchmark)", "DNS Speed Benchmark")}
+                  {tr("DNS Hız Testi", "DNS Speed Test")}
                 </h3>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Cloudflare, Yandex (1253 & 53), Google, AdGuard ve Quad9 sunucularını paralel sorgulayıp en düşük gecikmeli DNS'i bulur.",
-                    "Concurrently benchmarks Cloudflare, Yandex (1253 & 53), Google, AdGuard, and Quad9 resolvers to find the fastest DNS on your ISP."
+                    "Cloudflare, Yandex, Google, AdGuard ve Quad9 sunucularını aynı anda dener ve hattınızda en hızlı yanıt vereni bulur.",
+                    "Tries Cloudflare, Yandex, Google, AdGuard and Quad9 at once and finds the one that answers fastest on your connection."
                   )}
                 </p>
               </div>
@@ -357,8 +357,8 @@ export function AdapterDnsView({
               {dnsBenchLoading
                 ? tr("Ölçülüyor...", "Benchmarking...")
                 : dnsBenchResults.length > 0
-                ? tr("Tekrar Ölç", "Re-run Benchmark")
-                : tr("DNS Hız Testini Başlat", "Run DNS Benchmark")}
+                ? tr("Tekrar Ölç", "Run Again")
+                : tr("DNS Hız Testini Başlat", "Run DNS Speed Test")}
             </button>
           </div>
 
@@ -483,7 +483,7 @@ export function AdapterDnsView({
                                 : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                             }`}
                           >
-                            {tr("Dahili DNS Yap", "Use Built-in DNS")}
+                            {tr("Dahili DNS'te Kullan", "Use Built-in DNS")}
                           </button>
                         )}
                       </div>
@@ -508,8 +508,8 @@ export function AdapterDnsView({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     {tr(
-                      "Windows Şifreli DNS (DNS-over-HTTPS)",
-                      "Windows Encrypted DNS (DNS-over-HTTPS)"
+                      "Şifreli DNS (DoH)",
+                      "Encrypted DNS (DoH)"
                     )}
                   </h3>
                   <span
@@ -527,8 +527,8 @@ export function AdapterDnsView({
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
                   {dohStatus?.note ||
                     tr(
-                      "Windows DNS-over-HTTPS durumu denetleniyor...",
-                      "Checking Windows DNS-over-HTTPS capability..."
+                      "Şifreli DNS desteği kontrol ediliyor...",
+                      "Checking Encrypted DNS support..."
                     )}
                 </p>
               </div>
@@ -541,7 +541,7 @@ export function AdapterDnsView({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 shrink-0"
               >
                 <Unlock className="w-3.5 h-3.5" />
-                {tr("DoH Şifrelemesini Kapat", "Disable DoH Encryption")}
+                {tr("Şifreli DNS'i Kapat", "Turn Off Encrypted DNS")}
               </button>
             )}
           </div>
@@ -621,8 +621,8 @@ export function AdapterDnsView({
                 />
                 <span>
                   {tr(
-                    "DoH sunucusu geçici olarak yanıt vermezse standart UDP DNS yedeklemesine izin ver (bağlantı kesilmesini önler)",
-                    "Allow fallback to standard UDP DNS if the DoH server is temporarily unreachable"
+                    "Şifreli DNS sunucusu yanıt vermezse normal DNS'e geçilsin (internetin kesilmesini önler)",
+                    "If the encrypted DNS server does not answer, fall back to normal DNS (keeps you online)"
                   )}
                 </span>
               </label>
@@ -639,8 +639,8 @@ export function AdapterDnsView({
               <Globe className="w-4 h-4 text-zinc-900 dark:text-white" />
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                 {tr(
-                  `"${activeAdapter.name}" için Standart Hızlı DNS`,
-                  `Quick IPv4 DNS for "${activeAdapter.name}"`
+                  `"${activeAdapter.name}" için Hızlı DNS Seçimi`,
+                  `Quick DNS for "${activeAdapter.name}"`
                 )}
               </h3>
             </div>
@@ -650,7 +650,7 @@ export function AdapterDnsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              {tr("Otomatiğe Sıfırla (DHCP)", "Reset to Automatic (DHCP)")}
+              {tr("Otomatiğe Döndür", "Reset to Automatic")}
             </button>
           </div>
 
@@ -750,8 +750,8 @@ export function AdapterDnsView({
             {!isAdmin && (
               <p className="text-[11px] text-zinc-500 mt-2">
                 {tr(
-                  "Adaptör DNS veya DoH değiştirmek için Yönetici yetkisi gereklidir.",
-                  "Administrator privileges are required to modify Adapter DNS or Windows 11 DoH."
+                  "DNS ayarlarını değiştirmek için peepDPI'ı yönetici olarak başlatın.",
+                  "Run peepDPI as administrator to change DNS settings."
                 )}
               </p>
             )}

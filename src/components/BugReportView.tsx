@@ -221,13 +221,13 @@ export function BugReportView({
             </h2>
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
               <ShieldCheck className="w-3 h-3" />
-              {tr("Sıfır Telemetri", "Zero Telemetry")}
+              {tr("Veri Toplanmaz", "No Data Collected")}
             </span>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {tr(
               "Sistem hatasına göre başlık ve açıklama otomatik hazırlanır; loglar yalnızca siz isterseniz eklenir.",
-              "Drafts title and description from local diagnostics; logs are strictly opt-in and locally masked."
+              "The title and description are drafted from your system check; logs are added only if you choose to."
             )}
           </p>
         </div>
@@ -253,14 +253,14 @@ export function BugReportView({
         <div className="text-xs leading-relaxed space-y-1">
           <div className="font-semibold">
             {tr(
-              "Telemetri Yok · Otomatik Veri Gönderimi Yok",
-              "Zero Telemetry · No Automatic Data Transmission"
+              "Hiçbir Veri Kendiliğinden Gönderilmez",
+              "Nothing Is Sent Automatically"
             )}
           </div>
           <p className="opacity-85 text-[11.5px]">
             {tr(
-              "peepDPI arka planda hiçbir veri, istatistik veya hata kaydı göndermez. Aşağıdaki butona tıkladığınızda raporunuz yalnızca ön izleme için tarayıcınızda GitHub üzerinde açılır; göndermeden önce her satırı kontrol edip düzenleyebilirsiniz. GitHub Issues yalnızca bu uygulama içi menüden gelen imzalı raporları kabul eder.",
-              "peepDPI never sends analytics, statistics, or crash logs in the background. Clicking below opens your draft on GitHub in your browser for review only—you can inspect and edit every line before submitting. GitHub Issues only accepts verified reports signed by this in-app menu."
+              "peepDPI arka planda hiçbir veri, istatistik veya hata kaydı göndermez. Aşağıdaki düğmeye tıkladığınızda raporunuz tarayıcınızda GitHub'da açılır; göndermeden önce her satırı görüp düzenleyebilirsiniz. GitHub'daki hata bildirimleri yalnızca bu ekrandan hazırlanan raporlarla kabul edilir.",
+              "peepDPI never sends data, statistics or error logs in the background. When you click the button below, your report opens on GitHub in your browser, where you can read and edit every line before sending it. Bug reports on GitHub are accepted only when prepared from this screen."
             )}
           </p>
         </div>
@@ -296,7 +296,7 @@ export function BugReportView({
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               {tr(
-                "Sistem hatasına göre otomatik seçilir; farklı bir kategori seçtiğinizde başlık ve açıklama ona göre uyarlanır.",
+                "Sistemde bulunan soruna göre otomatik seçilir; başka bir kategori seçerseniz başlık ve açıklama ona göre değişir.",
                 "Auto-selected from local diagnostics; choosing another category adjusts the draft template."
               )}
             </p>
@@ -355,7 +355,7 @@ export function BugReportView({
 
         <div>
           <label className="block text-xs font-semibold text-zinc-950 dark:text-white mb-1.5">
-            {tr("Açıklama & Yeniden Üretme Adımları", "Description & Steps to Reproduce")}
+            {tr("Açıklama ve Sorunun Nasıl Oluştuğu", "Description & How It Happened")}
           </label>
           <textarea
             rows={8}
@@ -383,8 +383,8 @@ export function BugReportView({
           </h3>
           <span className="text-[11px] text-zinc-500">
             {tr(
-              "Kullanıcı yolları (`C:\\Users\\<USER>`) otomatik maskelenir",
-              "User paths (`C:\\Users\\<USER>`) are masked automatically"
+              "Windows kullanıcı adınız rapordan otomatik gizlenir",
+              "Your Windows user name is hidden automatically"
             )}
           </span>
         </div>
@@ -398,8 +398,8 @@ export function BugReportView({
               </h4>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {tr(
-                  "Yetki, WinDivert sürücüsü, servis durumu ve algılanan antivirüs bilgisini anonim olarak ekler.",
-                  "Anonymously attaches privilege level, WinDivert driver, service state, and detected antivirus info."
+                  "Yönetici yetkisi, sürücü ve servis durumu ile algılanan antivirüs bilgisini ekler; kişisel bilgi eklenmez.",
+                  "Adds admin status, driver and service state, and the detected antivirus; no personal information is added."
                 )}
               </p>
             </div>
@@ -612,7 +612,7 @@ export function BugReportView({
       <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
         <span>
           {tr(
-            "Güvenlik açığı bildiriyorsanız herkese açık Issue yerine özel güvenlik kanalını kullanın.",
+            "Bir güvenlik açığı bildiriyorsanız herkese açık hata bildirimi yerine Özel Güvenlik Bildirimi'ni kullanın.",
             "If reporting a security vulnerability, please use the private disclosure channel instead of public issues."
           )}
         </span>

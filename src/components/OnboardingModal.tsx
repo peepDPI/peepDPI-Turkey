@@ -171,8 +171,8 @@ export function OnboardingModal({
               </h2>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {tr(
-                  `Adım ${step} / 3 · Sıfır telemetri · 1 dakikada hazır`,
-                  `Step ${step} / 3 · Zero telemetry · Ready in 1 minute`
+                  `Adım ${step} / 3 · Hiçbir kullanım verisi toplanmaz`,
+                  `Step ${step} / 3 · No usage data is collected`
                 )}
               </p>
             </div>
@@ -209,14 +209,14 @@ export function OnboardingModal({
               <div>
                 <h3 className="text-base font-bold text-zinc-950 dark:text-white">
                   {tr(
-                    "Hoş geldin! Ortamını kontrol edelim",
-                    "Welcome! Let's check your setup"
+                    "Hoş geldiniz! Önce sisteminizi kontrol edelim",
+                    "Welcome! Let's check your system first"
                   )}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                   {tr(
-                    "peepDPI bir VPN değildir; internet hızınızı düşürmeden yerel paket düzeyinde DPI atlatma yapar ve arka planda hiçbir veri toplamaz.",
-                    "peepDPI is not a VPN—it performs local packet-level DPI bypass without slowing down your connection and collects zero telemetry."
+                    "peepDPI bir VPN değildir: trafiğinizi başka bir sunucuya yönlendirmez, engelleri doğrudan bilgisayarınızda aşar ve hiçbir veri toplamaz.",
+                    "peepDPI is not a VPN: it does not route your traffic through another server, it gets past blocks right on your PC, and it collects no data."
                   )}
                 </p>
               </div>
@@ -232,18 +232,18 @@ export function OnboardingModal({
                   <div>
                     <div className="text-xs font-semibold text-zinc-950 dark:text-white">
                       {isAdmin
-                        ? tr("Yönetici Yetkisi (UAC) Aktif", "Administrator Privileges Active")
+                        ? tr("Yönetici Yetkisi Var", "Administrator Privileges Active")
                         : tr("Yönetici Yetkisi Gerekli", "Administrator Privileges Required")}
                     </div>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                       {isAdmin
                         ? tr(
-                            "WinDivert sürücüsü, profil testi ve şifreli DNS için tüm izinler hazır.",
-                            "All permissions are ready for WinDivert, profile benchmarking, and encrypted DNS."
+                            "Bağlanmak, profil testi ve Şifreli DNS için gereken izinler hazır.",
+                            "Everything needed to connect, test profiles and use Encrypted DNS is ready."
                           )
                         : tr(
-                            "Otomatik profil testi ve bağlantı başlatma için Yönetici izni gereklidir.",
-                            "Administrator elevation is required for profile benchmarking and starting connections."
+                            "Profilleri test etmek ve bağlanmak için peepDPI'ı yönetici olarak başlatın.",
+                            "Run peepDPI as administrator to test profiles and connect."
                           )}
                     </p>
                   </div>
@@ -294,12 +294,12 @@ export function OnboardingModal({
             <div className="space-y-4">
               <div>
                 <h3 className="text-base font-bold text-zinc-950 dark:text-white">
-                  {tr("İSS'ne En Uygun Profili Seç", "Choose the Best Profile for Your ISP")}
+                  {tr("İnternet Sağlayıcınıza Uygun Profili Seçin", "Choose the Best Profile for Your ISP")}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                   {tr(
-                    "İstersen tek tıkla Discord, Roblox ve Pastebin üzerinden otomatik test yapıp en hızlı profili bul, istersen aşağıdan kendin seç.",
-                    "Run a one-click benchmark across Discord, Roblox, and Pastebin to find the fastest profile, or choose one manually below."
+                    "İsterseniz tek tıkla Discord, Roblox ve Pastebin'i deneyerek size en uygun profili bulun, isterseniz aşağıdan kendiniz seçin.",
+                    "Find the best profile with a one-click test on Discord, Roblox and Pastebin, or choose one yourself below."
                   )}
                 </p>
               </div>
@@ -310,7 +310,7 @@ export function OnboardingModal({
                   <div className="flex items-center gap-2">
                     <FlaskConical className="w-4 h-4 text-zinc-950 dark:text-white" />
                     <span className="text-xs font-semibold text-zinc-950 dark:text-white">
-                      {tr("Akıllı Otomatik Profil Testi", "Smart Auto Profile Benchmark")}
+                      {tr("Otomatik Profil Testi", "Automatic Profile Test")}
                     </span>
                   </div>
                   {testing ? (
@@ -339,7 +339,7 @@ export function OnboardingModal({
                       <span>
                         {testing
                           ? tr("Profiller sırayla test ediliyor...", "Testing profiles sequentially...")
-                          : tr("Test tamamlandı", "Benchmark completed")}
+                          : tr("Test tamamlandı", "Test completed")}
                       </span>
                       <span className="font-mono">
                         {completedCount} / {testResults.length}
@@ -445,7 +445,7 @@ export function OnboardingModal({
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                   {tr(
-                    "Bu ayarları daha sonra Ayarlar ve Adaptör DNS sayfalarından dilediğin zaman değiştirebilirsin.",
+                    "Bu ayarları daha sonra Ayarlar ve Adaptör DNS ekranlarından istediğiniz zaman değiştirebilirsiniz.",
                     "You can change any of these options later under Settings or Adapter DNS."
                   )}
                 </p>
@@ -457,14 +457,14 @@ export function OnboardingModal({
                   <div>
                     <div className="text-xs font-semibold text-zinc-950 dark:text-white">
                       {tr(
-                        "Windows Başlangıcında Otomatik Başlat (UAC'siz)",
-                        "Start Automatically With Windows (UAC-Free)"
+                        "Windows Açılınca Otomatik Başlat",
+                        "Start Automatically With Windows"
                       )}
                     </div>
                     <div className="text-[11px] text-zinc-500 mt-0.5">
                       {tr(
-                        "PC açıldığında sistem tepsisinde sessizce başlar.",
-                        "Starts silently in the system tray when Windows boots."
+                        "Windows'a giriş yaptığınızda yönetici onayı sormadan sistem tepsisinde başlar ve bağlanır.",
+                        "When you sign in to Windows, starts in the system tray and connects without asking for admin permission."
                       )}
                     </div>
                   </div>
@@ -487,8 +487,8 @@ export function OnboardingModal({
                     </div>
                     <div className="text-[11px] text-zinc-500 mt-0.5">
                       {tr(
-                        "peepDPI açıldığında seçili profili anında devreye alır.",
-                        "Automatically activates your selected profile when peepDPI opens."
+                        "peepDPI açılınca seçili profille hemen bağlanır.",
+                        "Connects with your selected profile as soon as peepDPI opens."
                       )}
                     </div>
                   </div>
@@ -515,13 +515,13 @@ export function OnboardingModal({
                   </div>
                   <p className="text-[11px] text-zinc-500">
                     {tr(
-                      `Aktif adaptör (${primaryAdapter.name}) için şifreli DNS etkinleştirmek ister misiniz?`,
-                      `Would you like to enable native DoH encryption on ${primaryAdapter.name}?`
+                      `"${primaryAdapter.name}" bağlantınız için Şifreli DNS açılsın mı?`,
+                      `Turn on Encrypted DNS for your "${primaryAdapter.name}" connection?`
                     )}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { id: null, label: tr("Değiştirme", "Keep Current") },
+                      { id: null, label: tr("Olduğu Gibi Kalsın", "Keep Current") },
                       { id: "cloudflare", label: "Cloudflare 1.1.1.1" },
                       { id: "google", label: "Google 8.8.8.8" },
                     ].map((opt) => (

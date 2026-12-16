@@ -218,12 +218,12 @@ export function DiagnosticsLogsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-            {tr("Sistem Tanı, Kurtarma & Canlı Loglar", "System Diagnostics, Recovery & Live Logs")}
+            {tr("Tanı & Loglar", "Diagnostics")}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {tr(
-              "WinDivert sürücü çakışması, Windows Defender dışlama yardımcısı, tek tıkla acil ağ kurtarma ve gerçek zamanlı motor çıktıları.",
-              "WinDivert driver checks, Windows Defender exclusion helper, 5-step emergency network recovery, and live console output."
+              "Bağlantı sorunlarını bulun ve giderin: sistem kontrolü, antivirüs ayarı, tek tıkla ağ kurtarma ve canlı kayıtlar.",
+              "Find and fix connection problems: system check, antivirus settings, one-click network recovery and live logs."
             )}
           </p>
         </div>
@@ -241,7 +241,7 @@ export function DiagnosticsLogsView({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Wrench className="w-3.5 h-3.5" />
-            {tr("WinDivert Temizle", "Clean WinDivert")}
+            {tr("Takılı Sürücüyü Temizle", "Clean Up Driver")}
           </button>
           <button
             onClick={onRunDiagnostics}
@@ -262,12 +262,12 @@ export function DiagnosticsLogsView({
           <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
             <h3 className="font-bold">
-              {tr("Kaspersky Antivirüs Tespit Edildi!", "Kaspersky Antivirus Detected!")}
+              {tr("Kaspersky Algılandı", "Kaspersky Detected")}
             </h3>
             <p className="opacity-80 mt-1">
               {tr(
-                "GoodbyeDPI belgelerine göre Kaspersky, devre dışı bırakılsa veya dışlamalara eklense dahi WinDivert paket değişikliğini engelleyebilmektedir. Bağlantı çalışmazsa Kaspersky'yi kaldırıp Windows Defender kullanmanız önerilir.",
-                "Per GoodbyeDPI documentation, Kaspersky can block WinDivert packet manipulation even when paused or excluded. If connections fail, consider uninstalling Kaspersky and using Windows Defender."
+                "GoodbyeDPI belgelerine göre Kaspersky, kapatılsa ya da dışlamalara eklense bile peepDPI'ın çalışmasını engelleyebilir. Bağlantı çalışmazsa Kaspersky'yi kaldırıp Windows Defender'ı kullanmayı deneyin.",
+                "According to the GoodbyeDPI documentation, Kaspersky can stop peepDPI from working even when it is paused or peepDPI is excluded. If the connection does not work, try uninstalling Kaspersky and using Windows Defender."
               )}
             </p>
           </div>
@@ -341,7 +341,7 @@ export function DiagnosticsLogsView({
                   onClick={onCleanWinDivert}
                   className="mt-3 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black font-semibold text-[11px] cursor-pointer"
                 >
-                  {tr("Servisleri & WinDivert'i Temizle", "Clean Services & WinDivert")}
+                  {tr("Servisi ve Sürücüyü Temizle", "Clean Up Service & Driver")}
                 </button>
               )}
               {chk.id === "binaries" && localizedDiag?.binaryDir && (
@@ -427,7 +427,7 @@ export function DiagnosticsLogsView({
               ) : !localizedDefender?.available ? (
                 <div className="text-[11px] text-zinc-500">
                   {tr(
-                    "Üçüncü parti antivirüs kullanıyorsanız yukarıdaki klasör yolunu kendi güvenlik yazılımınızda istisnalara ekleyebilirsiniz.",
+                    "Başka bir antivirüs kullanıyorsanız yukarıdaki klasörü o programın dışlamalar (istisnalar) listesine ekleyin.",
                     "If you use a third-party antivirus, add the folder path above to its exclusion list."
                   )}
                 </div>
@@ -506,8 +506,8 @@ export function DiagnosticsLogsView({
 
               <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 {tr(
-                  "İnternet bağlantınız bozulduysa veya takılı kalan sürücü/DNS ayarları varsa Anlık Mod, Servis, WinDivert, DoH, Adaptör DNS (DHCP) ve DNS önbelleğini tek hamlede tertemiz sıfırlar.",
-                  "Cleanly resets Instant Mode, Windows Service, WinDivert drivers, DoH overrides, active Adapter DNS (to DHCP), and Windows DNS cache in one confirmed step."
+                  "İnternetiniz peepDPI'dan sonra düzgün çalışmıyorsa Anlık Mod'u, Windows servisini, sürücüyü, Şifreli DNS'i, DNS ayarlarını ve DNS önbelleğini tek seferde varsayılana döndürür.",
+                  "If your internet does not work properly after using peepDPI, this resets Instant Mode, the Windows service, the driver, Encrypted DNS, DNS settings and the DNS cache to defaults in one go."
                 )}
               </p>
 
@@ -549,8 +549,8 @@ export function DiagnosticsLogsView({
                 <div className="rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black p-3 space-y-2">
                   <p className="text-[11px] leading-relaxed opacity-90">
                     {tr(
-                      "Aktif peepDPI bağlantısı durdurulacak, WinDivert/servis temizlenecek ve tüm aktif adaptörlerin DNS ayarları Otomatik (DHCP) olarak sıfırlanacak. Devam edilsin mi?",
-                      "Active peepDPI connections will be stopped, WinDivert/services cleaned, and all active adapters reset to Automatic DNS (DHCP). Continue?"
+                      "peepDPI bağlantısı durdurulacak, servis ve sürücü kaldırılacak ve bütün ağ bağlantılarınızın DNS ayarı Otomatik'e döndürülecek. Devam edilsin mi?",
+                      "The peepDPI connection will stop, the service and driver will be removed, and every network connection's DNS will be set back to Automatic. Continue?"
                     )}
                   </p>
                   <div className="flex items-center gap-2">
@@ -604,8 +604,8 @@ export function DiagnosticsLogsView({
                   <Activity className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                   <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
                     {tr(
-                      '"Discord Update Failed" Teşhis & Tek Tık Onarım',
-                      '"Discord Update Failed" Diagnostic & 1-Click Repair'
+                      'Discord "Update Failed" Teşhis ve Onarım',
+                      'Discord "Update Failed" Diagnosis & Repair'
                     )}
                   </h3>
                   {discordRepairReport && (
@@ -624,8 +624,8 @@ export function DiagnosticsLogsView({
                 </div>
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   {tr(
-                    "Discord'un 'Update failed - retrying' döngüsünü tespit etmek için Web, Updater, Gateway ve CDN uç noktalarını paralel yoklar; Tek Tık Onarım ile DNS önbelleğini temizler, çakışan süreçleri kapatır ve çalışan profili otomatik aktif eder.",
-                    "Concurrently probes Discord Web, Updater, Gateway, and CDN endpoints to isolate the 'Update failed - retrying' loop; 1-Click Repair flushes DNS, clears duplicate processes, and activates a verified working profile."
+                    "Discord açılırken \"Update failed - retrying\" döngüsünde kalıyorsa Discord'un dört adresini test eder. \"Tek Tıkla Teşhis & Onar\" DNS önbelleğini temizler, takılı kalan peepDPI işlemlerini kapatır ve çalışan bir profili bulup başlatır.",
+                    "If Discord is stuck on \"Update failed - retrying\" when it starts, this tests four Discord addresses. \"1-Click Diagnose & Repair\" clears the DNS cache, closes stuck peepDPI processes, and finds and starts a working profile."
                   )}
                 </p>
               </div>
@@ -642,7 +642,7 @@ export function DiagnosticsLogsView({
                   ) : (
                     <Activity className="w-3.5 h-3.5" />
                   )}
-                  {tr("4 Uç Noktayı Test Et", "Probe 4 Endpoints")}
+                  {tr("4 Adresi Test Et", "Test 4 Addresses")}
                 </button>
 
                 {isAdmin ? (
@@ -667,7 +667,7 @@ export function DiagnosticsLogsView({
                     onClick={onRelaunchAdmin}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black text-xs font-semibold cursor-pointer"
                   >
-                    {tr("Onarım için Yönetici Yetkisi", "Admin Required for Repair")}
+                    {tr("Onarım Yönetici Yetkisi İster", "Repair Needs Admin")}
                   </button>
                 )}
               </div>
@@ -712,7 +712,7 @@ export function DiagnosticsLogsView({
                           ? `${ep.latencyMs} ms`
                           : ep.ok
                           ? "OK"
-                          : tr("Hata", "Fail")}
+                          : tr("Açılmadı", "Failed")}
                       </span>
                     </div>
                   ))}
@@ -754,8 +754,8 @@ export function DiagnosticsLogsView({
                     <Headphones className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                     <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
                       {tr(
-                        "Discord Ses (RTC) & UDP STUN Teşhisi",
-                        "Discord Voice (RTC) & UDP STUN Diagnostic"
+                        "Discord Sesli Sohbet Testi",
+                        "Discord Voice Chat Test"
                       )}
                     </h3>
                   </div>
@@ -768,7 +768,7 @@ export function DiagnosticsLogsView({
                       }`}
                     >
                       {voiceReport.overallOk
-                        ? tr("Ses Yolu Sağlıklı", "Voice Healthy")
+                        ? tr("Ses Bağlantısı Sağlıklı", "Voice OK")
                         : tr("Sorun Algılandı", "Issue Found")}
                     </span>
                   )}
@@ -776,8 +776,8 @@ export function DiagnosticsLogsView({
 
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   {tr(
-                    "Ses kanallarında 'RTC Bağlanıyor' takılmasını teşhis etmek için Voice Gateway, Media, Avrupa ses sunucusu DNS çözümlemesi ve gerçek UDP STUN (RFC 5389) paket geçişini test eder.",
-                    "Diagnoses 'RTC Connecting' voice loops by testing Voice Gateway, Media, EU voice server DNS resolution, and real RFC 5389 UDP STUN traversal."
+                    "Discord sesli sohbette \"RTC Bağlanıyor\" yazısında takılıyorsanız, ses sunucularına bağlantıyı ve sesin kullandığı UDP trafiğini test eder.",
+                    "If Discord voice gets stuck on \"RTC Connecting\", this tests the connection to the voice servers and the UDP traffic voice uses."
                   )}
                 </p>
 
@@ -833,8 +833,8 @@ export function DiagnosticsLogsView({
                   <Headphones className="w-3.5 h-3.5" />
                 )}
                 {voiceBusy
-                  ? tr("Ses & UDP Test Ediliyor...", "Testing Voice & UDP...")
-                  : tr("Discord Ses & UDP Testi Başlat", "Run Discord Voice & UDP Test")}
+                  ? tr("Sesli Sohbet Test Ediliyor...", "Testing Voice Chat...")
+                  : tr("Sesli Sohbet Testini Başlat", "Run Voice Chat Test")}
               </button>
             </div>
 
@@ -846,8 +846,8 @@ export function DiagnosticsLogsView({
                     <Globe className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                     <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
                       {tr(
-                        "Tarayıcı QUIC (HTTP/3) Optimizasyonu",
-                        "Browser QUIC (HTTP/3) Optimizer"
+                        "Tarayıcı QUIC (HTTP/3) Ayarı",
+                        "Browser QUIC (HTTP/3) Setting"
                       )}
                     </h3>
                   </div>
@@ -866,8 +866,8 @@ export function DiagnosticsLogsView({
 
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   {tr(
-                    "GoodbyeDPI TCP paketlerini işler; Chrome, Edge, Brave ve Opera ise varsayılan olarak UDP tabanlı QUIC (HTTP/3) kullanır. QUIC'i resmi Windows politikasıyla (QuicAllowed=0) kapatmak tarayıcıda yarı yüklenen siteleri ve Discord Web sorunlarını giderir (tek tıkla geri alınır).",
-                    "GoodbyeDPI handles TCP while Chromium browsers default to UDP-based QUIC (HTTP/3). Disabling QUIC via official Windows policy (QuicAllowed=0) fixes stalled sites and Discord Web (1-click reversible)."
+                    "Chrome, Edge, Brave ve Opera bazı siteleri QUIC (HTTP/3) adlı yöntemle açar; GoodbyeDPI profilleri bu trafiği işlemez. Tarayıcıda yarım yüklenen siteler veya Discord Web sorunları yaşıyorsanız QUIC'i buradan kapatın. Tek tıkla geri alabilirsiniz.",
+                    "Chrome, Edge, Brave and Opera open some sites over QUIC (HTTP/3), which GoodbyeDPI profiles do not handle. If sites half-load in your browser or Discord Web misbehaves, turn QUIC off here. You can undo it with one click."
                   )}
                 </p>
 
@@ -926,7 +926,7 @@ export function DiagnosticsLogsView({
                       className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {quicBusy && <Loader2 className="w-3 h-3 animate-spin" />}
-                      {tr("Tümünde QUIC Kapat", "Disable QUIC (All)")}
+                      {tr("Tüm Tarayıcılarda Kapat", "Turn Off in All Browsers")}
                     </button>
                     <button
                       type="button"
@@ -1012,7 +1012,7 @@ export function DiagnosticsLogsView({
           <div className="h-64 overflow-y-auto p-3.5 font-mono text-[11px] space-y-1.5 bg-zinc-50 dark:bg-black">
             {filteredLogs.length === 0 ? (
               <div className="h-full flex items-center justify-center text-zinc-400 dark:text-zinc-600">
-                {tr("Gösterilecek log kaydı yok.", "No log entries to display.")}
+                {tr("Gösterilecek kayıt yok.", "No log entries to display.")}
               </div>
             ) : (
               filteredLogs.map((entry) => (

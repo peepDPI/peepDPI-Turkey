@@ -360,8 +360,8 @@ export function ProfilesView({
       if (!cleaned) {
         setDomainError(
           tr(
-            `Geçersiz domain biçimi: "${entry}" (ör. discord.com)`,
-            `Invalid domain format: "${entry}" (e.g. discord.com)`
+            `Geçersiz site adresi: "${entry}" (ör. discord.com)`,
+            `Invalid site address: "${entry}" (e.g. discord.com)`
           )
         );
         return;
@@ -397,7 +397,7 @@ export function ProfilesView({
     URL.revokeObjectURL(url);
     setBlacklistNotice(
       tr(
-        `${settings.blacklistDomains.length} alan adı peepdpi-blacklist.txt olarak indirildi.`,
+        `${settings.blacklistDomains.length} site peepdpi-blacklist.txt dosyasına kaydedildi.`,
         `Exported ${settings.blacklistDomains.length} domains to peepdpi-blacklist.txt.`
       )
     );
@@ -412,7 +412,7 @@ export function ProfilesView({
       if (parsed.length === 0) {
         setDomainError(
           tr(
-            "Seçilen dosyada geçerli alan adı bulunamadı.",
+            "Seçilen dosyada geçerli bir site adresi bulunamadı.",
             "No valid domain names found in the selected file."
           )
         );
@@ -429,7 +429,7 @@ export function ProfilesView({
       });
       setBlacklistNotice(
         tr(
-          `${parsed.length} alan adı dosyadan okundu (Toplam: ${nextDomains.length}).`,
+          `Dosyadan ${parsed.length} site alındı (toplam: ${nextDomains.length}).`,
           `Imported ${parsed.length} domains from file (Total: ${nextDomains.length}).`
         )
       );
@@ -448,7 +448,7 @@ export function ProfilesView({
       const count = await onFetchRemoteBlacklist(url, blacklistImportMode);
       setBlacklistNotice(
         tr(
-          `Uzak listeden ${count} geçerli alan adı başarıyla eşitlendi.`,
+          `İnternetteki listeden ${count} site alındı.`,
           `Synced ${count} valid domains from remote list.`
         )
       );
@@ -615,7 +615,7 @@ export function ProfilesView({
     },
     {
       id: "custom",
-      label: tr("Özel Parametreler", "Custom Profiles"),
+      label: tr("Özel Profiller", "Custom Profiles"),
       icon: Sliders,
       badge: String(customProfiles.length),
       badgeMono: true,
@@ -623,7 +623,7 @@ export function ProfilesView({
     },
     {
       id: "blacklist",
-      label: "Blacklist",
+      label: tr("Site Listesi", "Blacklist"),
       icon: Filter,
       badge: settings.blacklistEnabled
         ? `${settings.blacklistDomains.length} ${tr("aktif", "active")}`
@@ -647,12 +647,12 @@ export function ProfilesView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-            {tr("Profiller, Özel Parametreler & DNS", "Profiles, Custom Flags & DNS")}
+            {tr("Profiller & DNS", "Profiles & DNS")}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {tr(
-              "Hazır profiller, özel parametreler, Blacklist ve dahili DNS ayarlarını ayrı sekmelerde yönetin.",
-              "Manage built-in presets, custom CLI profiles, domain Blacklist, and internal DNS redirection."
+              "Hazır profilleri, özel profillerinizi, Site Listesi'ni ve Dahili DNS ayarını buradan yönetin.",
+              "Manage built-in profiles, your custom profiles, the Blacklist and Built-in DNS here."
             )}
           </p>
         </div>
@@ -673,7 +673,7 @@ export function ProfilesView({
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             {status?.instantRunning
-              ? tr("Yeni Profille Yeniden Başlat", "Restart With Selected Profile")
+              ? tr("Seçili Profille Yeniden Başlat", "Restart With Selected Profile")
               : tr("Seçili Profille Bağlan", "Connect Selected Profile")}
           </button>
         </div>
@@ -700,12 +700,12 @@ export function ProfilesView({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 px-5 py-4">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                {tr("Özel Profiller & Parametreler", "Custom Profiles & CLI Flags")}
+                {tr("Özel Profiller", "Custom Profiles")}
               </h3>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {tr(
-                  "Kendi GoodbyeDPI bayraklarınızla sınırsız özel profil oluşturabilir, düzenleyebilir ve tepsi menüsünden seçebilirsiniz.",
-                  "Create unlimited custom GoodbyeDPI flag profiles, edit them anytime, and pick them directly from the system tray."
+                  "Kendi GoodbyeDPI parametrelerinizle profil oluşturabilir, düzenleyebilir ve sistem tepsisi menüsünden seçebilirsiniz. Bu bölüm ileri düzey kullanıcılar içindir.",
+                  "Create and edit profiles with your own GoodbyeDPI parameters and pick them from the system tray menu. This section is for advanced users."
                 )}
               </p>
             </div>
@@ -752,7 +752,7 @@ export function ProfilesView({
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                    {tr("Kısa Etiket (Tepsi menüsü için)", "Short Label (for Tray menu)")}
+                    {tr("Kısa Ad (tepsi menüsünde görünür)", "Short Name (shown in the tray menu)")}
                   </label>
                   <input
                     type="text"
@@ -766,7 +766,7 @@ export function ProfilesView({
 
               <div>
                 <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                  {tr("Açıklama (Opsiyonel)", "Description (Optional)")}
+                  {tr("Açıklama (isteğe bağlı)", "Description (optional)")}
                 </label>
                 <input
                   type="text"
@@ -782,7 +782,7 @@ export function ProfilesView({
 
               <div>
                 <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                  {tr("GoodbyeDPI Parametreleri", "GoodbyeDPI CLI Arguments")}
+                  {tr("GoodbyeDPI Parametreleri", "GoodbyeDPI Parameters")}
                 </label>
                 <input
                   type="text"
@@ -793,7 +793,7 @@ export function ProfilesView({
                 />
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   <span className="text-[10px] text-zinc-500">
-                    {tr("Hızlı bayrak ekle:", "Quick-insert flags:")}
+                    {tr("Hızlı parametre ekle:", "Quick-insert parameters:")}
                   </span>
                   {FLAG_CHIPS.map((flag) => (
                     <button
@@ -817,8 +817,8 @@ export function ProfilesView({
                     className="accent-zinc-950 dark:accent-white w-4 h-4 rounded"
                   />
                   {tr(
-                    "Dahili DNS Yönlendirme (`--dns-addr`) uygula",
-                    "Apply Built-in DNS Redirection (`--dns-addr`)"
+                    "Dahili DNS yönlendirmesini kullan",
+                    "Use Built-in DNS redirection"
                   )}
                 </label>
 
@@ -859,8 +859,8 @@ export function ProfilesView({
                   </h4>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">
                     {tr(
-                      "İnternet sağlayıcınıza özel TTL, fragmentasyon veya fake paket parametreleriyle kendi profilinizi kaydedebilirsiniz.",
-                      "Save your own profile with custom TTL, SNI fragmentation, or fake-packet flags tailored to your ISP."
+                      "Hazır profiller hattınızda çalışmıyorsa kendi parametrelerinizle bir profil kaydedebilirsiniz.",
+                      "If the built-in profiles do not work on your connection, you can save a profile with your own parameters."
                     )}
                   </p>
                 </div>
@@ -887,18 +887,18 @@ export function ProfilesView({
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     {tr(
-                      "Domain Listesi / Blacklist (`--blacklist`)",
-                      "Domain List / Blacklist (`--blacklist`)"
+                      "Site Listesi (Blacklist)",
+                      "Blacklist"
                     )}
                   </h3>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                    {settings.blacklistDomains.length} {tr("domain", "domains")}
+                    {settings.blacklistDomains.length} {tr("site", "sites")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Etkinleştirildiğinde DPI atlatma yalnızca aşağıdaki alan adlarına uygulanır; banka, e-Devlet ve diğer siteler etkilenmez.",
-                    "When enabled, DPI bypass applies strictly to the domains below; banking, government, and other websites remain untouched."
+                    "Açıkken peepDPI yalnızca aşağıdaki sitelerde çalışır; banka, e-Devlet ve diğer siteler hiç etkilenmez.",
+                    "When on, peepDPI works only on the sites below; banking, government and all other sites are not touched."
                   )}
                 </p>
               </div>
@@ -980,8 +980,8 @@ export function ProfilesView({
                 }
               }}
               placeholder={tr(
-                "Domain ekle (ör. discord.com, roblox.com)",
-                "Add domain (e.g. discord.com, roblox.com)"
+                "Site ekle (ör. discord.com, roblox.com)",
+                "Add site (e.g. discord.com, roblox.com)"
               )}
               className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
             />
@@ -1011,8 +1011,8 @@ export function ProfilesView({
                     value={domainSearch}
                     onChange={(e) => setDomainSearch(e.target.value)}
                     placeholder={tr(
-                      `Domain ara... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`,
-                      `Filter domains... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`
+                      `Site ara... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`,
+                      `Filter sites... (${filteredBlacklistDomains.length}/${settings.blacklistDomains.length})`
                     )}
                     className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                   />
@@ -1050,7 +1050,7 @@ export function ProfilesView({
                             ? probe.latencyMs !== null
                               ? `${probe.latencyMs}ms`
                               : "OK"
-                            : tr("Hata", "Fail")}
+                            : tr("Açılmadı", "Failed")}
                         </span>
                       )}
                       <button
@@ -1058,7 +1058,7 @@ export function ProfilesView({
                         onClick={() => handleProbeSingleDomain(d)}
                         disabled={testingDomain !== null}
                         className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer disabled:opacity-40"
-                        title={tr(`${d} erişimini test et`, `Test reachability of ${d}`)}
+                        title={tr(`${d} açılıyor mu, test et`, `Test whether ${d} opens`)}
                       >
                         {isTestingThis ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -1080,8 +1080,8 @@ export function ProfilesView({
                 {filteredBlacklistDomains.length === 0 && (
                   <p className="text-[11px] text-zinc-500">
                     {tr(
-                      "Aramanızla eşleşen alan adı bulunamadı.",
-                      "No domains match your search."
+                      "Aramanızla eşleşen site yok.",
+                      "No sites match your search."
                     )}
                   </p>
                 )}
@@ -1090,8 +1090,8 @@ export function ProfilesView({
           ) : (
             <p className="text-[11px] text-zinc-500">
               {tr(
-                "Henüz domain eklenmedi. Yukarıdaki hazır paketlere tıklayarak hızlıca ekleyebilirsiniz.",
-                "No domains added yet. Click any preset pack above to add domains quickly."
+                "Henüz site eklenmedi. Yukarıdaki hazır paketlerden birine tıklayarak hızlıca ekleyebilirsiniz.",
+                "No sites added yet. Click a preset pack above to add sites quickly."
               )}
             </p>
           )}
@@ -1102,14 +1102,14 @@ export function ProfilesView({
               <div>
                 <div className="text-xs font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    ".txt İçe / Dışa Aktar & Uzak Liste Eşitleme",
-                    ".txt Import / Export & Remote List Sync"
+                    "Dosyadan Al, Dosyaya Kaydet ve İnternetten Eşitle",
+                    "Import, Export & Sync From the Web"
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {tr(
-                    "Yorum satırları (#, //) ve hosts IP ön ekleri otomatik temizlenir.",
-                    "Comments (#, //) and hosts-file IP prefixes are stripped automatically."
+                    "Dosyadaki açıklama satırları ve IP adresleri otomatik ayıklanır; yalnızca site adresleri alınır.",
+                    "Comment lines and IP addresses in the file are removed automatically; only site addresses are kept."
                   )}
                 </p>
               </div>
@@ -1157,7 +1157,7 @@ export function ProfilesView({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-semibold transition-colors cursor-pointer"
                 >
                   <FileUp className="w-3.5 h-3.5" />
-                  {tr(".txt İçe Aktar", "Import .txt")}
+                  {tr("Dosyadan Al (.txt)", "Import .txt")}
                 </button>
                 <button
                   type="button"
@@ -1166,7 +1166,7 @@ export function ProfilesView({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <FileDown className="w-3.5 h-3.5" />
-                  {tr(".txt Dışa Aktar", "Export .txt")}
+                  {tr("Dosyaya Kaydet (.txt)", "Export .txt")}
                 </button>
               </div>
             </div>
@@ -1193,7 +1193,7 @@ export function ProfilesView({
                 ) : (
                   <CloudDownload className="w-3.5 h-3.5" />
                 )}
-                {tr("URL'den Eşitle", "Sync from URL")}
+                {tr("Adresten Eşitle", "Sync from URL")}
               </button>
             </div>
 
@@ -1201,7 +1201,7 @@ export function ProfilesView({
               <div className="flex items-center gap-2">
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  {tr("Otomatik Uzak Liste Yenileme:", "Auto-Refresh Remote List:")}
+                  {tr("İnternetteki listeyi otomatik yenile:", "Auto-Refresh Online List:")}
                 </span>
                 <select
                   value={settings.blacklistAutoSyncHours || 0}
@@ -1243,12 +1243,12 @@ export function ProfilesView({
               <Globe2 className="w-4 h-4 text-zinc-900 dark:text-white" />
               <div>
                 <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("Dahili DNS Yönlendirme Seçici", "Built-in DNS Redirection Selector")}
+                  {tr("Dahili DNS", "Built-in DNS")}
                 </h3>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {tr(
-                    "DNS yönlendirmesi kullanan profillerde (`--dns-addr`) hangi DNS sunucusunun kullanılacağını seçin.",
-                    "Choose which DNS resolver is used for profiles with internal DNS redirection (`--dns-addr`)."
+                    "Dahili DNS kullanan profillerin hangi DNS sunucusunu kullanacağını seçin. DNS engelini aşmak için bu yeterlidir; Windows'taki DNS ayarınız değişmez.",
+                    "Choose which DNS server profiles with Built-in DNS use. This is enough to get past DNS blocking; your Windows DNS setting is not changed."
                   )}
                 </p>
               </div>

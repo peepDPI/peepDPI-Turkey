@@ -38,12 +38,12 @@ Türk Telekom, Turkcell Superonline, TurkNet, Vodafone ve Kablonet için hazır 
 
 ## İndirme ve Kurulum
 
-1. **[Son sürüm sayfasına](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)** gidip **`peepDPI_1.2.0_x64-setup.exe`** dosyasını indirin.
+1. **[Son sürüm sayfasına](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)** gidip **`peepDPI_1.2.1_x64-setup.exe`** dosyasını indirin.
 2. Dosyayı çalıştırın ve kurulum sihirbazını takip edin.
 3. **peepDPI**'ı açın. Windows yönetici izni isterse **Evet**'e tıklayın; peepDPI ağ bağlantınızla çalışabilmek için bu izne ihtiyaç duyar.
 4. 3 adımlı karşılama sihirbazı sisteminizi kontrol eder ve size uygun profili seçmenize yardım eder. İsterseniz doğrudan **Bağlan**'a da basabilirsiniz.
 
-**Kurulum yapmak istemiyor musunuz?** **`peepDPI_1.2.0_x64_portable.zip`** dosyasını indirin, bir klasöre çıkarın ve `peepdpi.exe`'yi yönetici olarak çalıştırın.
+**Kurulum yapmak istemiyor musunuz?** **`peepDPI_1.2.1_x64_portable.zip`** dosyasını indirin, bir klasöre çıkarın ve `peepdpi.exe`'yi yönetici olarak çalıştırın.
 
 > peepDPI'ı yalnızca bu GitHub sayfasından veya [peepdpi.com](https://peepdpi.com) adresinden indirin. Başka sitelerdeki kopyalar değiştirilmiş olabilir.
 
@@ -53,7 +53,7 @@ Türk Telekom, Turkcell Superonline, TurkNet, Vodafone ve Kablonet için hazır 
 Her sürümle birlikte bir `SHA256SUMS.txt` dosyası yayımlanır. İndirilenler klasöründe PowerShell açıp şunu çalıştırın:
 
 ```powershell
-Get-FileHash .\peepDPI_1.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI_1.2.1_x64-setup.exe -Algorithm SHA256
 ```
 
 Çıkan kod, `SHA256SUMS.txt` içindeki ilgili satırla aynı olmalıdır.
@@ -65,7 +65,7 @@ Get-FileHash .\peepDPI_1.2.0_x64-setup.exe -Algorithm SHA256
 
 **Kolayca bağlanın**
 - Tek tıkla, sistem tepsisinden ya da her yerden **Ctrl+Alt+P** ile bağlanıp bağlantıyı kesin (kısayolu değiştirebilirsiniz).
-- Tüm pencere açık kalmasın istiyorsanız her zaman üstte duran küçük **Mini-Widget**'ı kullanın.
+- Tüm pencere açık kalmasın istiyorsanız her zaman üstte duran küçük **Mini Pencere**'yi kullanın.
 - Windows açılırken sistem tepsisinde sessizce başlasın.
 
 **Hattınızda çalışanı bulun**
@@ -79,7 +79,7 @@ Get-FileHash .\peepDPI_1.2.0_x64-setup.exe -Algorithm SHA256
 - Windows 11'de tek tıkla **Şifreli DNS (DoH)**: sağlayıcınız hangi siteleri aradığınızı göremez.
 
 **Yalnızca gereken yerde kullanın**
-- **Blacklist modu** peepDPI'ı sadece seçtiğiniz sitelere (ör. Discord, Roblox) uygular; banka ve e-Devlet gibi siteler etkilenmez. Hazır listeler var, kendi listenizi de ekleyebilirsiniz.
+- **Site Listesi (Blacklist)** peepDPI'ı sadece seçtiğiniz sitelere (ör. Discord, Roblox) uygular; banka ve e-Devlet gibi siteler etkilenmez. Hazır listeler var, kendi listenizi de ekleyebilirsiniz.
 
 **Arka planda kendi kendine çalışır**
 - **Ağ kuralları**: Bağlandığınız Wi-Fi'a ya da ağa göre profili otomatik değiştirir veya peepDPI'ı kapatır.

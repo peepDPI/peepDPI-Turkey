@@ -274,7 +274,7 @@ fn probe_udp_stun() -> VoiceCheckItem {
         label: "UDP NAT / Ses (STUN)".into(),
         ok: false,
         latency_ms: None,
-        detail: "UDP STUN yanıtı alınamadı — güvenlik duvarı, simetrik NAT veya ISS UDP kısıtlaması olabilir.".into(),
+        detail: "UDP STUN yanıtı alınamadı — güvenlik duvarı, modem ayarı veya İSS'nin UDP kısıtlaması olabilir.".into(),
     }
 }
 
@@ -356,23 +356,23 @@ pub async fn run_discord_voice_check() -> DiscordVoiceReport {
 
     let (rec_tr, rec_en) = if overall_ok {
         (
-            "Discord ses kanalları için tüm kontroller (Gateway, Media, DNS, UDP STUN) sağlıklı görünüyor. Tarayıcıda Discord kullanıyorsanız aşağıdan tarayıcı QUIC (HTTP/3) özelliğini kapatmak ses/yayın kararlılığını artırır.".into(),
-            "All 4 Discord Voice/RTC checks (Gateway, Media, Voice DNS, UDP STUN) passed. If you use Discord in a browser, disabling browser QUIC (HTTP/3) below further improves reliability.".into(),
+            "Discord sesli sohbeti için yapılan bütün kontroller başarılı. Discord'u tarayıcıda kullanıyorsanız aşağıdaki Tarayıcı QUIC (HTTP/3) bölümünden QUIC'i kapatmak sesi daha kararlı yapabilir.".into(),
+            "All Discord voice checks passed. If you use Discord in a browser, turning off QUIC in the Browser QUIC (HTTP/3) section below can make voice more stable.".into(),
         )
     } else if !dns_ok {
         (
-            "Discord ses sunucuları (*.discord.media) DNS üzerinden çözümlenemiyor — 'RTC Bağlanıyor' hatasının en yaygın sebebidir. DNS & DoH sekmesinden Cloudflare (1.1.1.1) veya Quad9 DoH açın ya da dahili DNS kullanan bir profil seçin.".into(),
-            "Discord voice servers (*.discord.media) failed DNS resolution — the most common cause of 'RTC Connecting' loops. Enable Cloudflare (1.1.1.1) or Quad9 DoH under Adapter DNS & DoH, or use a profile with Built-in DNS.".into(),
+            "Discord'un ses sunucularının adresleri bulunamıyor; \"RTC Bağlanıyor\" takılmasının en yaygın nedeni budur. Dahili DNS kullanan bir profil seçin ya da Adaptör DNS ekranından Şifreli DNS (DoH) açın.".into(),
+            "Discord's voice server addresses could not be found; this is the most common cause of getting stuck on \"RTC Connecting\". Pick a profile with Built-in DNS, or turn on Encrypted DNS (DoH) on the Adapter DNS screen.".into(),
         )
     } else if !udp_ok {
         (
-            "UDP STUN trafiği yanıt vermiyor — Windows Güvenlik Duvarı veya modem/ISS UDP kısıtlaması Discord ses kanallarını engelleyebilir. Ayrıca TTL içermeyen bir profil (ör. Alt. 4 veya Balanced -5) denemeniz önerilir.".into(),
-            "Outbound UDP STUN traffic did not respond — Windows Firewall or router/ISP UDP filtering may block Discord Voice. Trying a non-TTL profile (e.g. Alt. 4 or Balanced -5) is also recommended.".into(),
+            "Sesli sohbetin kullandığı UDP trafiği yanıt almıyor. Windows Güvenlik Duvarı'nı ve modem ayarlarınızı kontrol edin. Sesli sohbet için Profiller ekranındaki \"zapret — Sahte Paket + Otomatik TTL\" profilini de deneyebilirsiniz.".into(),
+            "The UDP traffic that voice chat uses gets no reply. Check Windows Firewall and your router settings. For voice chat you can also try the \"zapret — Fake + Auto TTL\" profile on the Profiles screen.".into(),
         )
     } else {
         (
-            "Discord Voice Gateway veya Media uç noktası engelleniyor. Yukarıdaki Tek Tık Discord Onarım aracını çalıştırın ve tarayıcı kullanıyorsanız QUIC (HTTP/3) politikasını kapatın.".into(),
-            "Discord Voice Gateway or Media endpoints are blocked. Run the 1-Click Discord Repair tool above and disable browser QUIC (HTTP/3) if using Discord Web.".into(),
+            "Discord'un ses bağlantısı engelleniyor. Yukarıdaki \"Tek Tıkla Teşhis & Onar\" düğmesini kullanın; Discord'u tarayıcıda kullanıyorsanız QUIC'i de kapatın.".into(),
+            "Discord's voice connection is blocked. Use \"1-Click Diagnose & Repair\" above, and if you use Discord in a browser, turn off QUIC too.".into(),
         )
     };
 

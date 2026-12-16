@@ -411,27 +411,27 @@ export function localizeDiagnostics(
                 title: "Administrator Privileges",
                 summary: "Active (Admin)",
                 detail:
-                  "Sufficient elevation for WinDivert driver, adapter DNS, and Windows Service management.",
+                  "peepDPI has the permissions it needs to connect, use the Windows service and change DNS settings.",
               }
             : {
                 ...c,
                 title: "Administrator Privileges",
-                summary: "Missing (Standard User)",
+                summary: "Not running as administrator",
                 detail:
-                  "WinDivert packet capture and DNS configuration require Administrator privileges.",
+                  "Run peepDPI as administrator so it can connect.",
               };
         case "binaries":
           return c.status === "ok"
             ? {
                 ...c,
-                title: "Core Engine Binaries",
-                summary: "goodbyedpi.exe and WinDivert drivers verified",
+                title: "Core Files",
+                summary: "All required files are in place",
                 detail: c.detail.replace(/^Konum:/, "Location:"),
               }
             : {
                 ...c,
-                title: "Core Engine Binaries",
-                summary: "Missing or Blocked",
+                title: "Core Files",
+                summary: "Some required files are missing",
                 detail:
                   "Some required GoodbyeDPI or WinDivert files are missing or quarantined by antivirus. Add the application folder to antivirus exclusions.",
               };
@@ -493,8 +493,8 @@ export function localizeDiagnostics(
             .replace(/\bBeklemede\b/g, "Standby")
             .replace(/\bBilinmiyor\b/g, "Unknown")
             .replace(
-              "Anlık mod çalışıyorsa bu normaldir. Eğer GoodbyeDPI kapalıyken sürücü takılı kaldıysa WinDivert servislerini temizleyebilirsiniz.",
-              "This is normal while Instant Mode is active. If GoodbyeDPI is stopped and the driver remains loaded, clean WinDivert services."
+              "peepDPI bağlıyken bu normaldir. Bağlantı kapalıyken de yüklü kalıyorsa \"Takılı Sürücüyü Temizle\" düğmesini kullanın.",
+              "This is normal while peepDPI is connected. If it stays loaded after disconnecting, use \"Clean Up Driver\"."
             )
             .replace(
               "Sistem temiz; anlık mod veya Windows servisi sorunsuz başlatılabilir.",
@@ -599,7 +599,7 @@ const LOG_SOURCE_EN: Record<string, string> = {
 };
 
 const EXACT_LOG_EN: Record<string, string> = {
-  "Anlık GoodbyeDPI süreci durduruldu.": "Instant GoodbyeDPI process stopped.",
+  "Bağlantı durduruldu.": "Connection stopped.",
   "DNS yönlendirmesi (goodbyedpi.exe) beklenmedik şekilde kapandı. Siteler açılmazsa bağlantıyı yeniden başlatın.":
     "DNS redirection (goodbyedpi.exe) exited unexpectedly. Restart the connection if sites do not open.",
   "Anlık modu başlatmak için Yönetici yetkisi gereklidir.":

@@ -260,7 +260,7 @@ export function ChangelogView({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-              {tr("Sürümler & Değişiklik Günlüğü", "Releases & Changelog")}
+              {tr("Güncelleme Notları", "Release Notes")}
             </h2>
             <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
               v{APP_VERSION}
@@ -268,8 +268,8 @@ export function ChangelogView({
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {tr(
-              "En güncel sürüm öne çıkarılır; eski sürümlerin detaylarını ve dosyalarını tıklayarak açabilirsiniz.",
-              "The latest release is highlighted; click older releases to expand their details."
+              "En yeni sürüm en üstte açık gösterilir; eski sürümlerin ayrıntıları için üzerlerine tıklayın.",
+              "The newest release is shown open at the top; click an older release to see its details."
             )}
           </p>
         </div>
@@ -355,8 +355,8 @@ export function ChangelogView({
                           : ""
                       }`
                     : tr(
-                        `Son doğrulanan GitHub sürümü: ${updateCheck.latestVersion}`,
-                        `Latest verified GitHub release: ${updateCheck.latestVersion}`
+                        `GitHub'daki en yeni sürüm: ${updateCheck.latestVersion}`,
+                        `Latest release on GitHub: ${updateCheck.latestVersion}`
                       )}
                 </p>
               </div>
@@ -437,8 +437,8 @@ export function ChangelogView({
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>
               {tr(
-                `GitHub Releases'a ulaşılamadı (${releasesError}). Yerleşik sürüm özeti gösteriliyor.`,
-                `Could not reach GitHub Releases (${releasesError}). Showing built-in release summary.`
+                `GitHub'a ulaşılamadı (${releasesError}). Uygulamanın içindeki sürüm notları gösteriliyor.`,
+                `Could not reach GitHub (${releasesError}). Showing the release notes built into the app.`
               )}
             </span>
           </div>
@@ -456,8 +456,8 @@ export function ChangelogView({
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-10 flex items-center justify-center gap-2.5 text-xs text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin text-zinc-900 dark:text-white" />
           {tr(
-            "GitHub Releases üzerinden sürüm notları yükleniyor...",
-            "Loading release notes from GitHub Releases..."
+            "Sürüm notları GitHub'dan yükleniyor...",
+            "Loading release notes from GitHub..."
           )}
         </div>
       ) : (

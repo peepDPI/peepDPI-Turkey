@@ -10,6 +10,7 @@ mod single_instance;
 mod state;
 mod system;
 mod tray_icons;
+mod ui_lang;
 mod updater;
 
 use chrono::Utc;
@@ -42,18 +43,15 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tray_icons::TrayVisualState;
 
 const TRAY_ID: &str = "peepdpi-tray";
+/// Passed as the tray's active label while the Windows service runs; shown in the UI language.
+const TRAY_SERVICE_LABEL: &str = "@service";
 const MAX_WATCHDOG_RETRIES: u32 = 5;
 static LAST_TRAY_VISUAL: AtomicU8 = AtomicU8::new(255);
 static WINDOW_BOUNDS_SAVE_GEN: AtomicU64 = AtomicU64::new(0);
 static LAST_NOTIFIED_UPDATE: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
     std::sync::OnceLock::new();
 
-fn notify_if_allowed(
-    state: &AppState,
-    kind: &str,
-    title: impl Into<String>,
-    body: impl Into<String>,
-) {
+fn notify_if_allowed(state: &AppState, kind: &str, title: ui_lang::Text, body: ui_lang::Text) {
     let settings = state.settings.lock().unwrap().clone();
     if !settings.notifications_enabled {
         return;
@@ -65,7 +63,8 @@ fn notify_if_allowed(
         _ => true,
     };
     if allowed {
-        notifications::notify_async(title, body);
+        let english = ui_lang::is_english(&settings.language);
+        notifications::notify_async(title.pick(english), body.pick(english));
     }
 }
 
@@ -121,9 +120,13 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     let selected_profile = all_profiles
         .iter()
         .find(|p| p.id == settings.selected_profile_id);
-    let display_label = active_label
-        .or_else(|| selected_profile.map(|p| p.short_label.as_str()))
-        .unwrap_or("Standart TR");
+    let en = ui_lang::is_english(&settings.language);
+    let display_label = match active_label {
+        Some(TRAY_SERVICE_LABEL) => if en { "Windows Service" } else { "Windows Servisi" },
+        Some(label) => label,
+        None => selected_profile.map(|p| p.short_label.as_str()).unwrap_or("peepDPI"),
+    };
+    let tr_en = |tr: &'static str, english: &'static str| if en { english } else { tr };
     let net_suffix = net_name
         .as_deref()
         .filter(|s| !s.is_empty())
@@ -131,11 +134,11 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
         .unwrap_or_default();
 
     let tip = if is_testing {
-        "peepDPI — Otomatik Profil Testi Sürüyor...".to_string()
+        tr_en("peepDPI — Profiller test ediliyor...", "peepDPI — Testing profiles...").to_string()
     } else if is_active {
-        format!("peepDPI — Bağlı ({display_label}{net_suffix})")
+        format!("peepDPI — {} ({display_label}{net_suffix})", tr_en("Bağlı", "Connected"))
     } else {
-        format!("peepDPI — Bağlı Değil ({display_label}{net_suffix})")
+        format!("peepDPI — {} ({display_label}{net_suffix})", tr_en("Bağlı Değil", "Disconnected"))
     };
     let _ = tray.set_tooltip(Some(&tip));
 
@@ -144,9 +147,9 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     };
 
     let status_text = if is_active {
-        format!("● Aktif: {display_label}{net_suffix}")
+        format!("● {}: {display_label}{net_suffix}", tr_en("Bağlı", "Connected"))
     } else {
-        format!("○ Pasif — {display_label}{net_suffix}")
+        format!("○ {} — {display_label}{net_suffix}", tr_en("Bağlı Değil", "Disconnected"))
     };
 
     if let Ok(status_item) = MenuItem::with_id(app, "status_lbl", status_text, false, None::<&str>)
@@ -157,28 +160,28 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
         let _ = menu.append(&sep1);
     }
     if let Ok(show_item) =
-        MenuItem::with_id(app, "show", "Pencereyi Göster / Gizle", true, None::<&str>)
+        MenuItem::with_id(app, "show", tr_en("Pencereyi Göster / Gizle", "Show / Hide Window"), true, None::<&str>)
     {
         let _ = menu.append(&show_item);
     }
     let mini_label = if is_mini {
-        "Normal Pencereye Dön"
+        tr_en("Tam Pencereye Dön", "Back to Full Window")
     } else {
-        "Mini-Widget Modunu Aç"
+        tr_en("Mini Pencereyi Aç", "Open Mini Window")
     };
     if let Ok(mini_item) = MenuItem::with_id(app, "mini_toggle", mini_label, true, None::<&str>) {
         let _ = menu.append(&mini_item);
     }
     let toggle_label = if is_active {
-        "Anlık Modu Durdur"
+        tr_en("Anlık Modu Durdur", "Stop Instant Mode")
     } else {
-        "Anlık Modu Başlat"
+        tr_en("Anlık Modu Başlat", "Start Instant Mode")
     };
     if let Ok(toggle_item) = MenuItem::with_id(app, "toggle", toggle_label, true, None::<&str>) {
         let _ = menu.append(&toggle_item);
     }
 
-    if let Ok(profile_submenu) = Submenu::new(app, "Profil Seç", true) {
+    if let Ok(profile_submenu) = Submenu::new(app, tr_en("Profil Seç", "Select Profile"), true) {
         for p in &all_profiles {
             let prefix = if p.id == settings.selected_profile_id {
                 "✓ "
@@ -199,7 +202,7 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     }
 
     if let Ok(probe_item) =
-        MenuItem::with_id(app, "quick_probe", "Hızlı Bağlantı Testi", true, None::<&str>)
+        MenuItem::with_id(app, "quick_probe", tr_en("Hızlı Bağlantı Testi", "Quick Connection Test"), true, None::<&str>)
     {
         let _ = menu.append(&probe_item);
     }
@@ -207,7 +210,7 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     if let Ok(sep2) = PredefinedMenuItem::separator(app) {
         let _ = menu.append(&sep2);
     }
-    if let Ok(quit_item) = MenuItem::with_id(app, "quit", "Durdur ve Çıkış", true, None::<&str>) {
+    if let Ok(quit_item) = MenuItem::with_id(app, "quit", tr_en("Durdur ve Çık", "Stop & Exit"), true, None::<&str>) {
         let _ = menu.append(&quit_item);
     }
 
@@ -257,8 +260,11 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 notify_if_allowed(
                     state,
                     "disconnect",
-                    "peepDPI Bağlantısı Kesildi",
-                    format!("Motor beklenmedik şekilde sonlandı (çıkış kodu: {code_str})."),
+                    ui_lang::text("peepDPI Bağlantısı Kesildi", "peepDPI Disconnected"),
+                    ui_lang::text(
+                        format!("Bağlantı beklenmedik şekilde kapandı (çıkış kodu: {code_str}). Yeniden bağlanmak için peepDPI'ı açın."),
+                        format!("The connection closed unexpectedly (exit code: {code_str}). Open peepDPI to reconnect."),
+                    ),
                 );
             }
             rebuild_tray_menu(app, false, None);
@@ -356,7 +362,7 @@ async fn stop_instant_internal(
         proc_guard.active_command = None;
         proc_guard.started_at = None;
         drop(proc_guard);
-        state.push_log(app, "info", "Motor", "Anlık GoodbyeDPI süreci durduruldu.");
+        state.push_log(app, "info", "Motor", "Bağlantı durduruldu.");
         rebuild_tray_menu(app, false, None);
         Ok(true)
     } else {
@@ -723,11 +729,19 @@ async fn send_test_notification(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(|| {
-        notifications::send_windows_toast(
-            "peepDPI Masaüstü Bildirimi",
-            "Bildirimler aktif! Watchdog, bağlantı kopması ve güncelleme uyarıları burada görünür.",
-        )
+    let english = ui_lang::is_english(&state.settings.lock().unwrap().language);
+    tokio::task::spawn_blocking(move || {
+        if english {
+            notifications::send_windows_toast(
+                "peepDPI Desktop Notification",
+                "Notifications are on. Reconnect, disconnect and update alerts will appear here.",
+            )
+        } else {
+            notifications::send_windows_toast(
+                "peepDPI Masaüstü Bildirimi",
+                "Bildirimler açık. Yeniden bağlanma, bağlantı kopması ve güncelleme uyarıları burada görünür.",
+            )
+        }
     })
     .await
     .map_err(|e| format!("Görev hatası: {e}"))??;
@@ -1194,7 +1208,7 @@ async fn install_service(
     }
 
     let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.service.running, Some("Windows Servisi"));
+    rebuild_tray_menu(&app, status.service.running, Some(TRAY_SERVICE_LABEL));
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -1211,7 +1225,7 @@ async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<App
         .map_err(|e| format!("Görev hatası: {e}"))??;
     state.push_log(&app, "success", "Servis", msg);
     let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.service.running, Some("Windows Servisi"));
+    rebuild_tray_menu(&app, status.service.running, Some(TRAY_SERVICE_LABEL));
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -1987,8 +2001,14 @@ async fn check_for_updates(
             notify_if_allowed(
                 &state,
                 "update",
-                format!("peepDPI {} Yayınlandı", result.latest_version),
-                "Uygulama içindeki Güncelleme Notları sekmesinden tek tıkla otomatik güncelleyebilirsiniz.",
+                ui_lang::text(
+                    format!("peepDPI {} Yayınlandı", result.latest_version),
+                    format!("peepDPI {} Is Available", result.latest_version),
+                ),
+                ui_lang::text(
+                    "Güncellemek için peepDPI'ı açın ve Güncelleme Notları ekranında \"Güncelle ve Yeniden Başlat\" düğmesine tıklayın.",
+                    "To update, open peepDPI and click \"Update & Restart\" on the Release Notes screen.",
+                ),
             );
         }
     } else {
@@ -2239,8 +2259,11 @@ async fn apply_network_rule_for_name(
             notify_if_allowed(
                 st,
                 "disconnect",
-                "peepDPI — Ağ Kuralı Uygulandı",
-                format!("'{net_name}' ağına geçildi; koruma otomatik durduruldu."),
+                ui_lang::text("peepDPI — Ağ Kuralı Uygulandı", "peepDPI — Network Rule Applied"),
+                ui_lang::text(
+                    format!("'{net_name}' ağına bağlandınız; kuralınıza göre koruma durduruldu."),
+                    format!("You joined '{net_name}'; protection was stopped as your rule says."),
+                ),
             );
         }
         return true;
@@ -2287,8 +2310,11 @@ async fn apply_network_rule_for_name(
         notify_if_allowed(
             st,
             "watchdog",
-            "peepDPI — Ağ Kuralı Uygulandı",
-            format!("'{net_name}' ağı için '{}' profili aktif edildi.", profile.short_label),
+            ui_lang::text("peepDPI — Ağ Kuralı Uygulandı", "peepDPI — Network Rule Applied"),
+            ui_lang::text(
+                format!("'{net_name}' ağı için '{}' profili başlatıldı.", profile.short_label),
+                format!("Started the '{}' profile for '{net_name}'.", profile.short_label),
+            ),
         );
     }
     true
@@ -2452,8 +2478,11 @@ async fn execute_failover_internal(
         notify_if_allowed(
             st,
             "watchdog",
-            "peepDPI — Yedek Profile Geçildi",
-            format!("'{}' profiline otomatik geçiş yapıldı{lat_txt}.", profile.short_label),
+            ui_lang::text("peepDPI — Yedek Profile Geçildi", "peepDPI — Switched to a Backup Profile"),
+            ui_lang::text(
+                format!("Bağlantı çalışmadığı için '{}' profiline otomatik geçildi{lat_txt}.", profile.short_label),
+                format!("The connection stopped working, so peepDPI switched to '{}'{lat_txt}.", profile.short_label),
+            ),
         );
         Ok(msg)
     } else {
@@ -2513,26 +2542,26 @@ async fn run_discord_repair(
         let (issue, rec_tr, rec_en) = if initial_all_ok {
             (
                 "healthy".to_string(),
-                "Tüm Discord uç noktalarına (Web, Updater, Gateway, CDN) erişim başarılı. Sorun devam ediyorsa Discord masaüstü uygulamasını tamamen kapatıp (sistem tepsisi dahil) yeniden açın.".to_string(),
-                "All 4 Discord endpoints (Web, Updater, Gateway, CDN) are reachable. If Discord still loops on update, fully quit Discord from the system tray and relaunch it.".to_string(),
+                "Discord'un bütün adresleri açılıyor. Discord hâlâ \"Update failed - retrying\" döngüsündeyse sistem tepsisindeki simgesi dahil tamamen kapatıp yeniden açın.".to_string(),
+                "All Discord addresses open. If Discord still shows \"Update failed - retrying\", quit it completely (including its system tray icon) and open it again.".to_string(),
             )
         } else if !initial_updater_ok && initial_web_ok {
             (
                 "updater_blocked".to_string(),
-                "discord.com erişilebilir ancak updates.discord.com engelleniyor — bu, klasik 'Update failed - retrying' döngüsünün ana sebebidir. 'Tek Tıkla Teşhis & Onar' ile DNS önbelleğini temizleyip uyumlu profili otomatik bulun.".to_string(),
-                "discord.com is reachable but updates.discord.com is blocked — the classic root cause of the 'Update failed - retrying' loop. Click '1-Click Diagnose & Repair' to flush DNS and automatically find a working profile.".to_string(),
+                "discord.com açılıyor ama Discord'un güncelleme sunucusu (updates.discord.com) engelleniyor; \"Update failed - retrying\" döngüsünün nedeni budur. \"Tek Tıkla Teşhis & Onar\" düğmesine tıklayın, peepDPI çalışan bir profili kendisi bulsun.".to_string(),
+                "discord.com opens but Discord's update server (updates.discord.com) is blocked; this causes the \"Update failed - retrying\" loop. Click \"1-Click Diagnose & Repair\" and peepDPI will find a working profile for you.".to_string(),
             )
         } else if !initial_web_ok && !initial_updater_ok {
             (
                 "full_block".to_string(),
-                "Discord ana alan adlarına erişilemiyor (DPI veya DNS engeli). 'Tek Tıkla Teşhis & Onar' düğmesiyle çalışan profili otomatik bulup uygulayabilirsiniz.".to_string(),
-                "Core Discord domains are unreachable (DPI or DNS block). Run '1-Click Diagnose & Repair' to automatically test and activate a working profile.".to_string(),
+                "Discord'un ana adresleri açılmıyor. \"Tek Tıkla Teşhis & Onar\" düğmesine tıklayın, peepDPI çalışan bir profili bulup başlatsın.".to_string(),
+                "Discord's main addresses do not open. Click \"1-Click Diagnose & Repair\" and peepDPI will find and start a working profile.".to_string(),
             )
         } else {
             (
                 "partial_block".to_string(),
-                "Bazı Discord medya/gateway uç noktalarında sorun tespit edildi. 'Tek Tıkla Teşhis & Onar' ile DNS önbelleğini temizleyip alternatif profil deneyebilirsiniz.".to_string(),
-                "Some Discord media or gateway endpoints failed. Run '1-Click Diagnose & Repair' to flush DNS and try a more compatible profile.".to_string(),
+                "Discord'un bazı adresleri açılmıyor. \"Tek Tıkla Teşhis & Onar\" düğmesiyle başka bir profil deneyebilirsiniz.".to_string(),
+                "Some Discord addresses do not open. Click \"1-Click Diagnose & Repair\" to try another profile.".to_string(),
             )
         };
 
@@ -2747,24 +2776,24 @@ async fn run_discord_repair(
             },
             if let Some(ref pname) = applied_profile_name {
                 format!(
-                    "Discord erişimi '{pname}' profili ile onarıldı! Şimdi Discord uygulamasını sistem tepsisinden tamamen kapatıp tekrar açın."
+                    "Discord '{pname}' profiliyle açılıyor. Şimdi Discord'u sistem tepsisindeki simgesi dahil tamamen kapatıp yeniden açın."
                 )
             } else {
-                "DNS ve süreç temizliği sonrası Discord uç noktalarına erişim sağlandı! Discord uygulamasını yeniden başlatabilirsiniz.".into()
+                "Temizlikten sonra Discord'un adresleri açılıyor. Discord'u kapatıp yeniden açabilirsiniz.".into()
             },
             if let Some(ref pname) = applied_profile_name {
                 format!(
-                    "Discord connectivity repaired with '{pname}'! Quit Discord completely from the system tray and relaunch it."
+                    "Discord opens with the '{pname}' profile. Now quit Discord completely (including its system tray icon) and open it again."
                 )
             } else {
-                "Discord endpoints are reachable after DNS & process cleanup! You can now relaunch Discord.".into()
+                "Discord's addresses open after the cleanup. You can close and reopen Discord now.".into()
             },
         )
     } else {
         (
             "unresolved".into(),
-            "Otomatik profil denemeleri 'updates.discord.com' engelini aşamadı. Lütfen DNS & DoH sekmesinden Cloudflare (1.1.1.1) veya Quad9 DoH etkinleştirip tekrar deneyin; ayrıca Kaspersky gibi antivirüs çakışmalarını kontrol edin.".into(),
-            "Automatic profile attempts could not bypass the block on updates.discord.com. Try enabling Cloudflare (1.1.1.1) or Quad9 DoH in the DNS & DoH tab, and check for antivirus conflicts like Kaspersky.".into(),
+            "Denenen profiller Discord'un güncelleme engelini aşamadı. Profiller ekranından \"zapret — Sahte Paket + Otomatik TTL\" profilini deneyin ya da Adaptör DNS ekranından Şifreli DNS (DoH) açıp yeniden deneyin. Kaspersky gibi bir antivirüs kullanıyorsanız onu da kontrol edin.".into(),
+            "The profiles tried could not get past the block on Discord's update server. Try the \"zapret — Fake + Auto TTL\" profile on the Profiles screen, or turn on Encrypted DNS (DoH) on the Adapter DNS screen and try again. If you use an antivirus such as Kaspersky, check it too.".into(),
         )
     };
 
@@ -3058,8 +3087,11 @@ fn spawn_watchdog(app: AppHandle) {
                     notify_if_allowed(
                         &st,
                         "watchdog",
-                        "peepDPI Watchdog Durdu",
-                        format!("Motor {MAX_WATCHDOG_RETRIES} deneme sonunda kararlı kalamadı. Tanı & Loglar ekranını kontrol edin."),
+                        ui_lang::text("peepDPI Yeniden Bağlanamadı", "peepDPI Could Not Reconnect"),
+                        ui_lang::text(
+                            format!("Bağlantı {MAX_WATCHDOG_RETRIES} denemede yeniden kurulamadı. Ayrıntılar için Tanı & Loglar ekranına bakın."),
+                            format!("The connection could not be restored after {MAX_WATCHDOG_RETRIES} attempts. See the Diagnostics screen for details."),
+                        ),
                     );
                     rebuild_tray_menu(&app, false, None);
                     let status = build_status(&app, &st).await;
@@ -3078,8 +3110,11 @@ fn spawn_watchdog(app: AppHandle) {
                         notify_if_allowed(
                             &st,
                             "watchdog",
-                            "peepDPI Watchdog Toparladı",
-                            format!("Bağlantı otomatik olarak yeniden kuruldu (deneme {attempt}/{MAX_WATCHDOG_RETRIES})."),
+                            ui_lang::text("peepDPI Yeniden Bağlandı", "peepDPI Reconnected"),
+                            ui_lang::text(
+                                format!("Bağlantı beklenmedik şekilde kapandı ve otomatik olarak yeniden kuruldu (deneme {attempt}/{MAX_WATCHDOG_RETRIES})."),
+                                format!("The connection closed unexpectedly and was restored automatically (attempt {attempt}/{MAX_WATCHDOG_RETRIES})."),
+                            ),
                         );
                     }
                 }
@@ -3295,8 +3330,11 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                     notify_if_allowed(
                         &st,
                         "watchdog",
-                        "peepDPI — Uyku Sonrası Yenilendi",
-                        "Bilgisayar uykudan uyandıktan sonra DPI motoru otomatik tazelendi.",
+                        ui_lang::text("peepDPI — Uyku Sonrası Yenilendi", "peepDPI — Refreshed After Sleep"),
+                        ui_lang::text(
+                            "Bilgisayarınız uykudan uyandı; bağlantı otomatik olarak yenilendi.",
+                            "Your PC woke from sleep; the connection was refreshed automatically.",
+                        ),
                     );
                 }
                 continue;
@@ -3327,8 +3365,11 @@ fn spawn_network_sleep_monitor(app: AppHandle) {
                     notify_if_allowed(
                         &st,
                         "watchdog",
-                        "peepDPI — Ağ Değişikliği Toparlandı",
-                        format!("Yeni ağ bağlantısına ({new_label}) geçildi ve motor yenilendi."),
+                        ui_lang::text("peepDPI — Ağ Değişti", "peepDPI — Network Changed"),
+                        ui_lang::text(
+                            "Yeni bir ağa geçtiniz; bağlantı otomatik olarak yenilendi.",
+                            "You switched to a new network; the connection was refreshed automatically.",
+                        ),
                     );
                 }
             } else {
@@ -3407,9 +3448,10 @@ fn spawn_process_watcher(app: AppHandle) {
                             notify_if_allowed(
                                 &st,
                                 "watchdog",
-                                "peepDPI — Oyun / Anti-Cheat Koruması",
-                                format!(
-                                    "{pause_proc} algılandı; geçici olarak Yalnızca Domain Listesi moduna geçildi."
+                                ui_lang::text("peepDPI — Oyun Koruması", "peepDPI — Game Protection"),
+                                ui_lang::text(
+                                    format!("{pause_proc} açık; peepDPI oyun kapanana kadar yalnızca Site Listesi'ndeki sitelerde çalışıyor."),
+                                    format!("{pause_proc} is running; until it closes, peepDPI works only on the sites in your Blacklist."),
                                 ),
                             );
                         } else {
@@ -3434,9 +3476,10 @@ fn spawn_process_watcher(app: AppHandle) {
                             notify_if_allowed(
                                 &st,
                                 "disconnect",
-                                "peepDPI — Oyun / Anti-Cheat Koruması",
-                                format!(
-                                    "{pause_proc} çalıştığı için peepDPI geçici olarak duraklatıldı; kapanınca devam edecek."
+                                ui_lang::text("peepDPI — Oyun Koruması", "peepDPI — Game Protection"),
+                                ui_lang::text(
+                                    format!("{pause_proc} açık; peepDPI oyun kapanana kadar duraklatıldı."),
+                                    format!("{pause_proc} is running; peepDPI is paused until it closes."),
                                 ),
                             );
                         }
@@ -3472,8 +3515,11 @@ fn spawn_process_watcher(app: AppHandle) {
                         notify_if_allowed(
                             &st,
                             "watchdog",
-                            "peepDPI — Koruma Devam Ediyor",
-                            format!("{ended_proc} kapandı; normal DPI moduna geri dönüldü."),
+                            ui_lang::text("peepDPI — Koruma Devam Ediyor", "peepDPI — Protection Resumed"),
+                            ui_lang::text(
+                                format!("{ended_proc} kapandı; peepDPI yeniden bütün sitelerde çalışıyor."),
+                                format!("{ended_proc} closed; peepDPI works on all sites again."),
+                            ),
                         );
                     } else if let Some(pid) = saved_prof {
                         st.push_log(
@@ -3486,8 +3532,11 @@ fn spawn_process_watcher(app: AppHandle) {
                             notify_if_allowed(
                                 &st,
                                 "watchdog",
-                                "peepDPI — Otomatik Devam Edildi",
-                                format!("{ended_proc} kapandı; DPI bağlantısı yeniden kuruldu."),
+                                ui_lang::text("peepDPI — Koruma Devam Ediyor", "peepDPI — Protection Resumed"),
+                                ui_lang::text(
+                                    format!("{ended_proc} kapandı; bağlantı yeniden kuruldu."),
+                                    format!("{ended_proc} closed; the connection is back on."),
+                                ),
                             );
                         }
                     }
@@ -3518,8 +3567,11 @@ fn spawn_process_watcher(app: AppHandle) {
                         notify_if_allowed(
                             &st,
                             "watchdog",
-                            "peepDPI — Otomatik Başlatıldı",
-                            format!("{trig_proc} açıldığı için DPI koruması otomatik etkinleştirildi."),
+                            ui_lang::text("peepDPI — Otomatik Başlatıldı", "peepDPI — Started Automatically"),
+                            ui_lang::text(
+                                format!("{trig_proc} açıldığı için peepDPI otomatik olarak bağlandı."),
+                                format!("{trig_proc} opened, so peepDPI connected automatically."),
+                            ),
                         );
                     }
                 }
@@ -3702,16 +3754,24 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                                 "Tepsi Testi",
                                 format!("{} -> {}", res.url, res.detail),
                             );
-                            let body = if res.ok {
-                                format!(
-                                    "{} erişilebilir ({} ms).",
-                                    res.url,
-                                    res.latency_ms.unwrap_or(0)
-                                )
+                            let english = ui_lang::is_english(&st.settings.lock().unwrap().language);
+                            let ms = res.latency_ms.unwrap_or(0);
+                            let (title, body) = if english {
+                                let body = if res.ok {
+                                    format!("{} opens ({ms} ms).", res.url)
+                                } else {
+                                    format!("{} does not open.", res.url)
+                                };
+                                ("peepDPI — Quick Connection Test", body)
                             } else {
-                                format!("{} erişilemedi: {}", res.url, res.detail)
+                                let body = if res.ok {
+                                    format!("{} açılıyor ({ms} ms).", res.url)
+                                } else {
+                                    format!("{} açılmıyor: {}", res.url, res.detail)
+                                };
+                                ("peepDPI — Hızlı Bağlantı Testi", body)
                             };
-                            notifications::notify_async("peepDPI — Hızlı Bağlantı Testi", body);
+                            notifications::notify_async(title, body);
                         }
                     });
                 }
@@ -3883,8 +3943,11 @@ pub fn run() {
                                     notify_if_allowed(
                                         &st,
                                         "disconnect",
-                                        "peepDPI Durduruldu",
-                                        "Global kısayol ile Windows servisi kapatıldı.",
+                                        ui_lang::text("peepDPI Durduruldu", "peepDPI Stopped"),
+                                        ui_lang::text(
+                                            "Kısayol tuşuyla Windows servisi durduruldu.",
+                                            "The Windows service was stopped with your hotkey.",
+                                        ),
                                     );
                                 }
                             } else if svc.installed {
@@ -3899,13 +3962,16 @@ pub fn run() {
                                         "Global kısayol ile Windows servisi başlatıldı.",
                                     );
                                     let status = build_status(&app_handle, &st).await;
-                                    rebuild_tray_menu(&app_handle, status.service.running, Some("Windows Servisi"));
+                                    rebuild_tray_menu(&app_handle, status.service.running, Some(TRAY_SERVICE_LABEL));
                                     let _ = app_handle.emit("status-changed", &status);
                                     notify_if_allowed(
                                         &st,
                                         "disconnect",
-                                        "peepDPI Bağlandı",
-                                        "Global kısayol ile Windows servisi başlatıldı.",
+                                        ui_lang::text("peepDPI Bağlandı", "peepDPI Connected"),
+                                        ui_lang::text(
+                                            "Kısayol tuşuyla Windows servisi başlatıldı.",
+                                            "The Windows service was started with your hotkey.",
+                                        ),
                                     );
                                 }
                             }
@@ -3925,30 +3991,39 @@ pub fn run() {
                             notify_if_allowed(
                                 &st,
                                 "disconnect",
-                                "peepDPI Durduruldu",
-                                "Global kısayol ile bağlantı kesildi.",
+                                ui_lang::text("peepDPI Durduruldu", "peepDPI Stopped"),
+                                ui_lang::text(
+                                    "Kısayol tuşuyla bağlantı kesildi.",
+                                    "Disconnected with your hotkey.",
+                                ),
                             );
                         } else {
                             let profile_id = cur_settings.selected_profile_id.clone();
                             let label = find_profile_in(&profile_id, &cur_settings.custom_profiles)
                                 .map(|p| p.short_label)
-                                .unwrap_or_else(|| "Standart TR".into());
+                                .unwrap_or_else(|| "peepDPI".into());
                             match start_instant_internal(&app_handle, &st, &profile_id, false).await
                             {
                                 Ok(_) => {
                                     notify_if_allowed(
                                         &st,
                                         "disconnect",
-                                        "peepDPI Bağlandı",
-                                        format!("Global kısayol ile aktif edildi ({label})."),
+                                        ui_lang::text("peepDPI Bağlandı", "peepDPI Connected"),
+                                        ui_lang::text(
+                                            format!("Kısayol tuşuyla bağlanıldı ({label})."),
+                                            format!("Connected with your hotkey ({label})."),
+                                        ),
                                     );
                                 }
                                 Err(e) => {
                                     notify_if_allowed(
                                         &st,
                                         "disconnect",
-                                        "peepDPI Başlatılamadı",
-                                        e,
+                                        ui_lang::text("peepDPI Bağlanamadı", "peepDPI Could Not Connect"),
+                                        ui_lang::text(
+                                            e,
+                                            "The selected profile could not be started. Open peepDPI and check Diagnostics → Live Logs.",
+                                        ),
                                     );
                                 }
                             }
@@ -4004,7 +4079,7 @@ pub fn run() {
                         .await
                         .unwrap_or_default();
                     if svc.running {
-                        rebuild_tray_menu(&app_handle, true, Some("Windows Servisi"));
+                        rebuild_tray_menu(&app_handle, true, Some(TRAY_SERVICE_LABEL));
                     }
                 });
             }

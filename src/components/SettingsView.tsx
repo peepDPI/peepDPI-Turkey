@@ -341,8 +341,8 @@ export function SettingsView({
       id: "dark",
       title: tr("Koyu Mod", "Dark Mode"),
       desc: tr(
-        "Derin siyah yüzeyler ve yüksek kontrastlı beyaz vurgu.",
-        "Deep black surfaces with crisp high-contrast white accents."
+        "Siyah arka plan ve beyaz yazılar.",
+        "Black background with white text."
       ),
       icon: Moon,
     },
@@ -350,8 +350,8 @@ export function SettingsView({
       id: "light",
       title: tr("Açık Mod", "Light Mode"),
       desc: tr(
-        "Saf beyaz yüzeyler ve keskin siyah tipografi.",
-        "Clean pure white surfaces with sharp monochrome typography."
+        "Beyaz arka plan ve siyah yazılar.",
+        "White background with black text."
       ),
       icon: Sun,
     },
@@ -502,7 +502,7 @@ export function SettingsView({
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
           {tr(
             "Görünüm, dil, başlangıç otomasyonu, yedekleme ve güncelleme tercihlerini yönetin.",
-            "Manage appearance, language, startup automation, JSON backup, and update preferences."
+            "Manage appearance, language, startup, backup and update preferences."
           )}
         </p>
       </div>
@@ -525,8 +525,8 @@ export function SettingsView({
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {tr(
-                  "Monokrom siyah-beyaz arayüz ve özel başlık çubuğu için görünüm seçin.",
-                  "Choose your monochrome theme for the interface and custom window titlebar."
+                  "peepDPI'ın açık mı koyu mu görüneceğini seçin.",
+                  "Choose whether peepDPI looks light or dark."
                 )}
               </p>
             </div>
@@ -666,8 +666,8 @@ export function SettingsView({
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Sağ üstteki Kapat (X) düğmesine basıldığında ne yapılacağını seçin. Tek Örnek Kilidi sayesinde tepsideyken kısayoldan tekrar açıldığında yeni kopya yerine mevcut pencere öne gelir.",
-                    "Choose what happens when you click Close (X). Single-Instance Lock ensures relaunching from shortcuts brings back the existing window instead of stacking tray icons."
+                    "Sağ üstteki Kapat (X) düğmesine bastığınızda ne olacağını seçin. peepDPI tepsideyken kısayoldan yeniden açarsanız ikinci bir kopya açılmaz, mevcut pencere öne gelir.",
+                    "Choose what happens when you click Close (X). If you open peepDPI again from a shortcut while it is in the tray, the existing window comes forward instead of a second copy."
                   )}
                 </p>
               </div>
@@ -741,7 +741,7 @@ export function SettingsView({
             <div className="px-5 py-3 bg-zinc-50/70 dark:bg-black/40 text-[11px] text-zinc-500 dark:text-zinc-400 rounded-b-2xl">
               {tr(
                 "Pencere boyutu, konumu ve tam ekran durumu her değiştiğinde otomatik hatırlanır; ikinci ekran çıkarılırsa pencere güvenle ana ekrana ortalanır.",
-                "Window size, coordinates, and maximized state are persisted automatically with multi-monitor safety."
+                "Window size, position and maximized state are remembered; if a second screen is removed, the window moves back to the main screen."
               )}
             </div>
           </section>
@@ -762,14 +762,14 @@ export function SettingsView({
               <div>
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    "Windows Başlangıcında Tepside Otomatik Başlat (UAC'siz)",
-                    "Auto-Start in System Tray on Windows Login (UAC-Free)"
+                    "Windows Açılınca Tepside Otomatik Başlat",
+                    "Auto-Start in System Tray at Windows Sign-In"
                   )}
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Windows Görev Zamanlayıcı ile oturum açıldığında UAC onayı istemeden sistem tepsisinde sessizce başlar ve bağlanır.",
-                    "Uses Windows Task Scheduler to launch silently in the tray at logon without a UAC prompt."
+                    "Windows'a giriş yaptığınızda peepDPI yönetici onayı sormadan sistem tepsisinde başlar ve bağlanır.",
+                    "When you sign in to Windows, peepDPI starts in the system tray and connects without asking for admin permission."
                   )}
                 </p>
               </div>
@@ -807,7 +807,7 @@ export function SettingsView({
               <div>
                 <div className="flex items-center gap-2">
                   <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                    {tr("Otomatik Yeniden Başlatma (Watchdog)", "Auto-Restart Watchdog")}
+                    {tr("Otomatik Yeniden Bağlanma (Watchdog)", "Auto-Reconnect (Watchdog)")}
                   </h4>
                   {status && status.watchdogRestarts > 0 && (
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
@@ -817,8 +817,8 @@ export function SettingsView({
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Anlık Mod çalışırken motor beklenmedik şekilde kapanırsa otomatik olarak yeniden başlatır (en fazla 5 deneme).",
-                    "Automatically restarts the engine if it exits unexpectedly while Instant Mode is active (up to 5 retries)."
+                    "Anlık Mod'da bağlantı beklenmedik şekilde kapanırsa peepDPI onu otomatik olarak yeniden başlatır (en fazla 5 deneme).",
+                    "If the connection closes unexpectedly in Instant Mode, peepDPI restarts it automatically (up to 5 attempts)."
                   )}
                 </p>
               </div>
@@ -840,8 +840,8 @@ export function SettingsView({
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Bilgisayar uykudan uyandığında veya Wi-Fi / Ethernet ağı değiştiğinde WinDivert ve GoodbyeDPI bağlantısını otomatik tazeleyerek kopmaları önler.",
-                    "Automatically refreshes WinDivert and GoodbyeDPI when resuming from Sleep/Hibernate or switching Wi-Fi/Ethernet networks."
+                    "Bilgisayar uykudan uyandığında veya Wi-Fi / Ethernet ağınız değiştiğinde bağlantıyı otomatik yenileyerek kopmaları önler.",
+                    "Refreshes the connection automatically when your PC wakes from sleep or your Wi-Fi/Ethernet network changes, to prevent drops."
                   )}
                 </p>
               </div>
@@ -861,8 +861,8 @@ export function SettingsView({
                 <Keyboard className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {tr(
-                    "Global Kısayol Tuşu (Arka Plandan Bağlan / Kes)",
-                    "Global Hotkey (Background Connect / Disconnect)"
+                    "Kısayol Tuşu (Bağlan / Bağlantıyı Kes)",
+                    "Hotkey (Connect / Disconnect)"
                   )}
                 </h3>
               </div>
@@ -887,8 +887,8 @@ export function SettingsView({
               <div>
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
                   {tr(
-                    "Global Bağlan / Kes Kısayolunu Etkinleştir",
-                    "Enable Global Connect / Disconnect Hotkey"
+                    "Kısayol Tuşunu Aç",
+                    "Turn On the Hotkey"
                   )}
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -980,8 +980,8 @@ export function SettingsView({
                 <Bell className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {tr(
-                    "İsteğe Bağlı Masaüstü Bildirimleri (Windows)",
-                    "Optional Desktop Notifications (Windows)"
+                    "Windows Bildirimleri",
+                    "Windows Notifications"
                   )}
                 </h3>
               </div>
@@ -1007,8 +1007,8 @@ export function SettingsView({
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Watchdog toparlama, bağlantı kopması/kısayol geçişi ve yeni sürüm uyarılarını Windows bildirim merkezinde gösterir.",
-                    "Displays Watchdog recovery, connection/hotkey toggle, and update notifications in Windows Action Center."
+                    "Yeniden bağlanma, bağlantı kopması, kısayol ve yeni sürüm uyarılarını Windows bildirimi olarak gösterir.",
+                    "Shows reconnect, disconnect, hotkey and new-version alerts as Windows notifications."
                   )}
                 </p>
               </div>
@@ -1026,14 +1026,14 @@ export function SettingsView({
                   <div>
                     <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       {tr(
-                        "Watchdog & Ağ Toparlama Bildirimleri",
-                        "Watchdog & Network Recovery Notifications"
+                        "Yeniden Bağlanma Bildirimleri",
+                        "Reconnect Notifications"
                       )}
                     </div>
                     <div className="text-[11px] text-zinc-500">
                       {tr(
-                        "Motor otomatik yeniden başlatıldığında, uyku sonrası tazeleme yapıldığında veya deneme limiti dolduğunda bildirir.",
-                        "Notifies when the engine is auto-restarted or refreshed after sleep/network changes."
+                        "Bağlantı otomatik olarak yeniden kurulduğunda, uyku ya da ağ değişikliğinden sonra yenilendiğinde veya yeniden kurulamadığında bildirir.",
+                        "Tells you when the connection is restored automatically, refreshed after sleep or a network change, or could not be restored."
                       )}
                     </div>
                   </div>
@@ -1049,14 +1049,14 @@ export function SettingsView({
                   <div>
                     <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       {tr(
-                        "Bağlantı Kopması & Global Kısayol Bildirimleri",
-                        "Disconnect & Global Hotkey Notifications"
+                        "Bağlantı Kopması ve Kısayol Bildirimleri",
+                        "Disconnect & Hotkey Notifications"
                       )}
                     </div>
                     <div className="text-[11px] text-zinc-500">
                       {tr(
-                        "Motor beklenmedik kapanırsa veya global kısayolla bağlanıp/kesildiğinde bildirir.",
-                        "Notifies on unexpected disconnects or background global hotkey toggles."
+                        "Bağlantı beklenmedik şekilde kesildiğinde veya kısayol tuşuyla bağlanıp kesildiğinizde bildirir.",
+                        "Tells you when the connection drops unexpectedly or when you connect or disconnect with the hotkey."
                       )}
                     </div>
                   </div>
@@ -1075,8 +1075,8 @@ export function SettingsView({
                     </div>
                     <div className="text-[11px] text-zinc-500">
                       {tr(
-                        "GitHub Releases üzerinde yeni bir peepDPI sürümü bulunduğunda bildirir.",
-                        "Notifies when a newer peepDPI release is published on GitHub Releases."
+                        "Yeni bir peepDPI sürümü yayımlandığında bildirir.",
+                        "Tells you when a new peepDPI version is released."
                       )}
                     </div>
                   </div>
@@ -1103,7 +1103,7 @@ export function SettingsView({
                 <Wifi className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {tr(
-                    "Wi-Fi / Ağ Bazlı Otomatik Profil Kuralları",
+                    "Ağa Göre Otomatik Profil (Wi-Fi Kuralları)",
                     "Wi-Fi / Per-Network Automatic Profile Rules"
                   )}
                 </h3>
@@ -1119,8 +1119,8 @@ export function SettingsView({
             <div className="p-5 space-y-4">
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {tr(
-                  "Bağlandığınız Wi-Fi (SSID) veya Ethernet ağı adına göre otomatik olarak seçili profile geçer ya da korumayı durdurur. `iPhone*` veya `*Misafir*` gibi joker desenler desteklenir.",
-                  "Automatically switches to a specific profile or stops protection based on your active Wi-Fi SSID or Ethernet network name. Wildcards like `iPhone*` or `*Guest*` are supported."
+                  "Bağlandığınız Wi-Fi veya Ethernet ağının adına göre otomatik olarak bir profile geçer ya da korumayı durdurur. Ağ adında * kullanabilirsiniz: `iPhone*`, adı iPhone ile başlayan bütün ağları kapsar.",
+                  "Switches to a profile or stops protection automatically based on the name of the Wi-Fi or Ethernet network you join. You can use * in names: `iPhone*` matches every network whose name starts with iPhone."
                 )}
               </p>
 
@@ -1187,7 +1187,7 @@ export function SettingsView({
                   className="sm:col-span-3 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
                 >
                   <option value="profile">
-                    {tr("Profili Başlat", "Switch Profile")}
+                    {tr("Profile Geç", "Switch Profile")}
                   </option>
                   <option value="stop">
                     {tr("Korumayı Durdur", "Stop Protection")}
@@ -1275,8 +1275,8 @@ export function SettingsView({
                 <Cpu className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {tr(
-                    "Uygulama Algılayıcı (Process Watcher & Anti-Cheat)",
-                    "Process Watcher (Auto-Trigger & Anti-Cheat Protection)"
+                    "Uygulama Algılayıcı (Process Watcher)",
+                    "Process Watcher"
                   )}
                 </h3>
                 {status?.pausedByProcess && (
@@ -1305,7 +1305,7 @@ export function SettingsView({
                   <h4 className="text-xs font-semibold text-zinc-950 dark:text-white">
                     {tr(
                       "Otomatik Başlatma Uygulamaları",
-                      "Auto-Start Trigger Processes"
+                      "Apps That Start peepDPI"
                     )}
                   </h4>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -1357,8 +1357,8 @@ export function SettingsView({
                       }
                     }}
                     placeholder={tr(
-                      "Özel işlem adı ekle (ör. spotify.exe)",
-                      "Add custom process (e.g. spotify.exe)"
+                      "Uygulama ekle (ör. spotify.exe)",
+                      "Add app (e.g. spotify.exe)"
                     )}
                     className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                   />
@@ -1423,14 +1423,14 @@ export function SettingsView({
                     <h4 className="text-xs font-semibold text-zinc-950 dark:text-white flex items-center gap-1.5">
                       <Gamepad2 className="w-3.5 h-3.5" />
                       {tr(
-                        "Oyun & Anti-Cheat Uyumluluk Koruması",
-                        "Game & Anti-Cheat Protection"
+                        "Oyun Koruması (Anti-Cheat)",
+                        "Game Protection (Anti-Cheat)"
                       )}
                     </h4>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                       {tr(
-                        "Vanguard, FACEIT gibi anti-cheat veya rekabetçi oyunlar çalışırken WinDivert çakışmasını ve ping dalgalanmasını önler; oyun kapanınca otomatik geri döner.",
-                        "Prevents WinDivert conflicts and latency spikes while Vanguard, FACEIT, or competitive games run; resumes automatically after closing."
+                        "Vanguard veya FACEIT gibi hile koruması kullanan oyunlar açıkken peepDPI'ı duraklatır ya da yalnızca Site Listesi'ndeki sitelerle sınırlar; böylece oyunun hile korumasıyla çakışmaz. Oyun kapanınca her şey eski haline döner.",
+                        "While games with anti-cheat such as Vanguard or FACEIT are running, peepDPI pauses or limits itself to the sites in your Blacklist so it does not clash with the anti-cheat. Everything goes back to normal when the game closes."
                       )}
                     </p>
                   </div>
@@ -1463,7 +1463,7 @@ export function SettingsView({
                           : "text-zinc-600 dark:text-zinc-400"
                       }`}
                     >
-                      {tr("Sadece Blacklist", "Blacklist Only")}
+                      {tr("Yalnızca Site Listesi", "Blacklist Only")}
                     </button>
                   </div>
                 </div>
@@ -1472,8 +1472,8 @@ export function SettingsView({
                   settings.blacklistDomains.length === 0 && (
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
                       {tr(
-                        "Not: Domain listeniz şu an boş olduğu için oyun algılandığında güvenli olarak geçici durdurma uygulanır. Profiller → Blacklist sekmesinden domain ekleyebilirsiniz.",
-                        "Note: Your Blacklist is currently empty, so peepDPI will safely fall back to pausing until you add domains under Profiles → Blacklist."
+                        "Not: Site Listeniz şu an boş; bu yüzden oyun algılandığında peepDPI duraklatılır. Profiller & DNS → Site Listesi sekmesinden site ekleyebilirsiniz.",
+                        "Note: your Blacklist is empty, so peepDPI pauses when a game is detected. You can add sites under Profiles & DNS → Blacklist."
                       )}
                     </p>
                   )}
@@ -1519,8 +1519,8 @@ export function SettingsView({
                       }
                     }}
                     placeholder={tr(
-                      "Duraklatılacak oyun/anti-cheat ekle (ör. cs2.exe)",
-                      "Add game/anti-cheat process (e.g. cs2.exe)"
+                      "Oyun ekle (ör. cs2.exe)",
+                      "Add game (e.g. cs2.exe)"
                     )}
                     className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                   />
@@ -1570,8 +1570,8 @@ export function SettingsView({
                 <Repeat className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {tr(
-                    "Akıllı Yedek Profil (Smart Failover)",
-                    "Smart Profile Failover"
+                    "Akıllı Yedek Profil (Failover)",
+                    "Smart Backup Profile (Failover)"
                   )}
                 </h3>
               </div>
@@ -1587,7 +1587,7 @@ export function SettingsView({
                   ) : (
                     <Repeat className="w-3 h-3" />
                   )}
-                  {tr("Şimdi Yedek Profile Geç", "Run Failover Now")}
+                  {tr("Şimdi Yedek Profile Geç", "Switch to a Backup Profile Now")}
                 </button>
                 <ToggleSwitch
                   checked={settings.failoverEnabled}
@@ -1602,8 +1602,8 @@ export function SettingsView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xl">
                   {tr(
-                    `Bağlıyken hedef adresi (${settings.testUrl || "https://discord.com"}) periyodik olarak yoklar; 2 ardışık deneme başarısız olursa aşağıdaki sıradaki çalışan ilk yedek profile otomatik geçer.`,
-                    `Periodically checks ${settings.testUrl || "https://discord.com"} while connected; after 2 consecutive failures, automatically switches to the first working backup profile below.`
+                    `Bağlıyken ${settings.testUrl || "https://discord.com"} adresini düzenli aralıklarla dener; üst üste 2 deneme başarısız olursa aşağıdaki listede çalışan ilk yedek profile otomatik geçer.`,
+                    `While connected, checks ${settings.testUrl || "https://discord.com"} regularly; after 2 failures in a row it switches to the first working backup profile in the list below.`
                   )}
                 </p>
 
@@ -1650,7 +1650,7 @@ export function SettingsView({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    {tr("Zincire Ekle", "Add to Chain")}
+                    {tr("Listeye Ekle", "Add to List")}
                   </button>
                 </div>
               )}
@@ -1708,8 +1708,8 @@ export function SettingsView({
               ) : (
                 <p className="text-[11px] text-zinc-500">
                   {tr(
-                    "Yedek profil zinciri boş. Otomatik failover için en az 2 profil eklemeniz önerilir (manuel tetikleme tüm hazır profilleri dener).",
-                    "Failover chain is empty. Add at least 2 backup profiles for automatic failover (manual failover tries all built-in profiles)."
+                    "Yedek profil listesi boş. Otomatik geçiş için en az 2 profil eklemeniz önerilir. Liste boşken \"Şimdi Yedek Profile Geç\" düğmesi bütün hazır profilleri dener.",
+                    "The backup profile list is empty. Add at least 2 profiles for automatic switching. While the list is empty, \"Switch to a Backup Profile Now\" tries every built-in profile."
                   )}
                 </p>
               )}
@@ -1724,7 +1724,7 @@ export function SettingsView({
           <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
             <div className="px-5 py-3.5">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                {tr("Çalışma Modu, Test & Sistem Yolu", "Run Mode, Probe Target & Core Path")}
+                {tr("Çalışma Modu, Test Adresi ve Program Klasörü", "Run Mode, Test Address & Program Folder")}
               </h3>
             </div>
 
@@ -1736,7 +1736,7 @@ export function SettingsView({
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
                     "Kontrol Paneli açıldığında seçili olacak çalışma yöntemi.",
-                    "Preferred execution mode selected by default on the Dashboard."
+                    "The run mode selected on the Dashboard when peepDPI opens."
                   )}
                 </p>
               </div>
@@ -1773,12 +1773,12 @@ export function SettingsView({
             <div className="p-5 space-y-2.5">
               <div>
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("Varsayılan Bağlantı Test Hedefi", "Default Connectivity Probe URL")}
+                  {tr("Bağlantı Test Adresi", "Connection Test Address")}
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Hızlı erişim kontrolü ve Otomatik Profil Testi için başlangıç URL adresi.",
-                    "Default URL used for Quick Probe and Smart Auto Benchmark."
+                    "Hızlı Bağlantı Testi, Akıllı Yedek Profil ve Otomatik Profil Testi'nde kullanılan adres.",
+                    "The address used by the Quick Connection Test, Smart Backup Profile and Automatic Profile Test."
                   )}
                 </p>
               </div>
@@ -1806,8 +1806,8 @@ export function SettingsView({
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "3 adımlı rehberle İSS'nize en uygun profili yeniden test edip başlangıç ve DoH tercihlerinizi yapılandırabilirsiniz.",
-                    "Re-open the 3-step setup wizard to benchmark profiles and configure startup & DoH options."
+                    "3 adımlı rehberi yeniden açarak profilinizi test edebilir, başlangıç ve Şifreli DNS tercihlerinizi değiştirebilirsiniz.",
+                    "Re-open the 3-step setup wizard to test profiles and change your startup and Encrypted DNS options."
                   )}
                 </p>
               </div>
@@ -1824,7 +1824,7 @@ export function SettingsView({
               <div className="p-5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <span className="text-zinc-500 dark:text-zinc-400">
-                    {tr("Çekirdek Klasörü:", "Engine Directory:")}{" "}
+                    {tr("Motor Klasörü:", "Engine Folder:")}{" "}
                   </span>
                   <span className="font-mono text-zinc-800 dark:text-zinc-200 break-all">
                     {status.binaryDir}
@@ -1859,12 +1859,12 @@ export function SettingsView({
             <div className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div className="max-w-lg">
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  {tr("Ayarları Yedekle / Geri Yükle (JSON)", "Backup / Restore Settings (JSON)")}
+                  {tr("Ayarları Yedekle / Geri Yükle", "Back Up / Restore Settings")}
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "Seçili profil, özel profiller, Blacklist alan adları, kısayol ve tüm tercihlerinizi JSON dosyası olarak dışa aktarın veya format sonrası tek tıkla geri yükleyin.",
-                    "Export your selected profile, custom profiles, Blacklist domains, hotkey, and all preferences as a validated JSON file."
+                    "Seçili profilinizi, özel profillerinizi, Site Listesi'ni, kısayolunuzu ve bütün tercihlerinizi tek bir dosyaya kaydedin; Windows'u yeniden kurduktan sonra tek tıkla geri yükleyin.",
+                    "Save your selected profile, custom profiles, Blacklist, hotkey and all preferences to one file, and restore them with one click after reinstalling Windows."
                   )}
                 </p>
               </div>
@@ -1888,7 +1888,7 @@ export function SettingsView({
                   ) : (
                     <FileDown className="w-3.5 h-3.5" />
                   )}
-                  {tr("Dışa Aktar (.json)", "Export (.json)")}
+                  {tr("Yedeği Kaydet", "Save Backup")}
                 </button>
                 <button
                   type="button"
@@ -1910,8 +1910,8 @@ export function SettingsView({
                   </h4>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {tr(
-                      "Tüm ayarları, özel profilleri, Blacklist kurallarını ve pencere konumunu ilk kurulum varsayılanlarına döndürür.",
-                      "Resets all settings, custom profiles, Blacklist rules, and saved window coordinates to defaults."
+                      "Bütün ayarları, özel profilleri, Site Listesi'ni ve pencere konumunu ilk kurulumdaki haline döndürür.",
+                      "Resets all settings, custom profiles, the Blacklist and the window position to their defaults."
                     )}
                   </p>
                 </div>
@@ -1934,7 +1934,7 @@ export function SettingsView({
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
                       {tr(
-                        "Özel profiller ve Blacklist dahil tüm yerel peepDPI ayarlarınız varsayılana sıfırlanacak. Devam edilsin mi?",
+                        "Özel profiller ve Site Listesi dahil bütün peepDPI ayarlarınız sıfırlanacak. Devam edilsin mi?",
                         "All local peepDPI settings including custom profiles and Blacklist will be reset to defaults. Continue?"
                       )}
                     </span>
@@ -1979,8 +1979,8 @@ export function SettingsView({
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {tr(
-                    "peepDPI açıldığında GitHub Releases üzerinden yeni sürüm olup olmadığını arka planda denetler.",
-                    "Checks GitHub Releases in the background on startup for newer versions."
+                    "peepDPI açıldığında yeni sürüm olup olmadığını arka planda GitHub'dan kontrol eder.",
+                    "Checks GitHub in the background for a new version when peepDPI opens."
                   )}
                 </p>
               </div>
@@ -1999,8 +1999,8 @@ export function SettingsView({
                   {tr("Otomatik Güncelleme:", "Automatic Updates:")}
                 </strong>{" "}
                 {tr(
-                  "Yeni sürüm kurulduğunda tüm profil ve ayarlarınız korunarak sessizce güncellenir ve uygulama otomatik olarak yeniden başlatılır.",
-                  "New versions verify SHA-256 checksums, preserve all your settings and profiles, and restart automatically."
+                  "Güncellemeden önce indirilen dosyanın resmi dosyayla aynı olduğu doğrulanır; profilleriniz ve ayarlarınız korunur, peepDPI kendiliğinden yeniden başlar.",
+                  "Before installing, the download is checked against the official file; your profiles and settings are kept and peepDPI restarts by itself."
                 )}
               </span>
             </div>
@@ -2031,8 +2031,8 @@ export function SettingsView({
                   </div>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {tr(
-                      "© 2026 Emir Can (peepDPI) · Tüm Hakları Saklıdır · SHA-256 Doğrulamalı Güncelleyici",
-                      "© 2026 Emir Can (peepDPI) · All Rights Reserved · SHA-256 Verified Updater"
+                      "© 2026 Emir Can (peepDPI) · Tüm Hakları Saklıdır",
+                      "© 2026 Emir Can (peepDPI) · All Rights Reserved"
                     )}
                   </p>
                 </div>
@@ -2049,14 +2049,14 @@ export function SettingsView({
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  {tr("Güncelleme Denetle", "Check for Updates")}
+                  {tr("Güncellemeleri Denetle", "Check for Updates")}
                 </button>
                 <button
                   onClick={() => onNavigate("changelog")}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
                 >
                   <History className="w-3.5 h-3.5" />
-                  {tr("Sürüm Notları", "Release Notes")}
+                  {tr("Güncelleme Notları", "Release Notes")}
                 </button>
                 <button
                   onClick={() => onOpenExternal(GITHUB_REPO_URL)}

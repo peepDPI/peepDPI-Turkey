@@ -677,7 +677,7 @@ pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsR
             title: "Yönetici Yetkisi (UAC)".into(),
             status: "ok".into(),
             summary: "Uygulama Yönetici olarak çalışıyor".into(),
-            detail: "WinDivert sürücüsü, Windows servis yönetimi ve adaptör DNS değişiklikleri için gereken tüm yetkiler aktif.".into(),
+            detail: "Bağlanmak, Windows servisini kullanmak ve DNS ayarlarını değiştirmek için gereken yetkiler var.".into(),
             action_hint: None,
         }
     } else {
@@ -686,7 +686,7 @@ pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsR
             title: "Yönetici Yetkisi (UAC)".into(),
             status: "error".into(),
             summary: "Yönetici yetkisi yok".into(),
-            detail: "GoodbyeDPI ve WinDivert çekirdek sürücüsü yalnızca Yönetici yetkisiyle çalışabilir.".into(),
+            detail: "peepDPI'ın bağlanabilmesi için yönetici olarak başlatılması gerekir.".into(),
             action_hint: Some("relaunch_admin".into()),
         }
     });
@@ -698,7 +698,7 @@ pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsR
             id: "binaries".into(),
             title: format!("Çekirdek Dosyalar ({arch})"),
             status: "ok".into(),
-            summary: "goodbyedpi.exe ve WinDivert sürücüleri eksiksiz".into(),
+            summary: "Gerekli dosyaların hepsi yerinde".into(),
             detail: format!("Konum: {}", dir.display()),
             action_hint: None,
         }
@@ -707,7 +707,7 @@ pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsR
             id: "binaries".into(),
             title: format!("Çekirdek Dosyalar ({arch})"),
             status: "error".into(),
-            summary: "goodbyedpi.exe veya WinDivert dosyaları bulunamadı".into(),
+            summary: "Gerekli dosyalardan bazıları bulunamadı".into(),
             detail: "Antivirüs yazılımı (ör. Windows Defender) WinDivert.dll veya WinDivert64.sys dosyasını karantinaya almış olabilir. Uygulama klasörünü dışlamalara ekleyin.".into(),
             action_hint: None,
         }
@@ -826,7 +826,7 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
             title: "WinDivert Sürücü Durumu".into(),
             status: "warn".into(),
             summary: "WinDivert sürücüsü bellekte yüklü".into(),
-            detail: "Anlık mod çalışıyorsa bu normaldir. Eğer GoodbyeDPI kapalıyken sürücü takılı kaldıysa WinDivert servislerini temizleyebilirsiniz.".into(),
+            detail: "peepDPI bağlıyken bu normaldir. Bağlantı kapalıyken de yüklü kalıyorsa \"Takılı Sürücüyü Temizle\" düğmesini kullanın.".into(),
             action_hint: Some("clean_windivert".into()),
         }
     } else {
