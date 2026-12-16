@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.0-beta.2";
+export const APP_VERSION = "1.2.0";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,45 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.2.0",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.2.0 — zapret Engine and Discord Voice"
+      : "peepDPI v1.2.0 — zapret Motoru ve Discord Sesli Sohbet",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **New engine: zapret (experimental).** The zapret and zapret2 engines were added next to GoodbyeDPI. The profile list has 4 new profiles tagged \"Experimental\": \"Fake + Auto TTL\" and \"Fake + TTL 5\" for zapret and zapret2.",
+          "- **Discord voice chat support:** zapret profiles also handle Discord voice chat traffic. In our test, \"zapret — Fake + Auto TTL\" ran both Discord messaging and voice chat without problems.",
+          "- **No extra setup:** while a zapret profile runs, DNS queries are redirected to your selected DNS setting, just like with GoodbyeDPI profiles. The \"Built-in DNS\" setting applies to zapret profiles too.",
+          "- **Auto Profile Test** also tries the zapret profiles, so you can see which one works on your connection.",
+          "- zapret profiles currently run in **Instant Mode** only, on 64-bit Windows. Keep using GoodbyeDPI profiles for the Windows service.",
+          "- Your GoodbyeDPI profiles, the default profile and your settings are unchanged.",
+          "",
+          "### Fixes",
+          "- The update check now orders beta versions correctly, so beta users are offered the stable release as an update.",
+          "",
+          "So far we have tested the zapret profiles on a single ISP. Please report on GitHub which profile works on your connection; we will improve the profiles based on that.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Yeni motor: zapret (deneysel).** GoodbyeDPI'ın yanına zapret ve zapret2 motorları eklendi. Profiller listesinde \"Deneysel\" etiketli 4 yeni profil var: zapret ve zapret2 için \"Sahte Paket + Otomatik TTL\" ile \"Sahte Paket + TTL 5\".",
+          "- **Discord sesli sohbet desteği:** zapret profilleri Discord'un sesli sohbet trafiğini de işler. Testimizde \"zapret — Sahte Paket + Otomatik TTL\" profiliyle Discord'un hem mesajlaşması hem sesli sohbeti sorunsuz çalıştı.",
+          "- **Ek ayar gerekmez:** zapret profili çalışırken DNS sorguları, GoodbyeDPI profillerinde olduğu gibi seçili DNS ayarınıza yönlendirilir. \"Dahili DNS\" ayarı zapret profillerinde de geçerlidir.",
+          "- **Otomatik Profil Testi** zapret profillerini de dener; hattınızda hangisinin çalıştığını oradan görebilirsiniz.",
+          "- zapret profilleri şimdilik yalnızca **Anlık Mod**'da ve 64 bit Windows'ta çalışır. Windows servisi için GoodbyeDPI profillerini kullanmaya devam edin.",
+          "- GoodbyeDPI profilleriniz, varsayılan profil ve ayarlarınız değişmedi.",
+          "",
+          "### Düzeltmeler",
+          "- Güncelleme denetimi beta sürümlerini doğru sıralar; beta sürüm kullananlara kararlı sürüm güncelleme olarak önerilir.",
+          "",
+          "zapret profillerini şimdiye kadar tek bir internet sağlayıcısında test edebildik. Hangi profilin sizin sağlayıcınızda çalıştığını GitHub üzerinden bildirirseniz profilleri buna göre geliştireceğiz.",
+        ].join("\n"),
+    publishedAt: "2026-12-16T19:35:22Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.0`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.2.0-beta.2",
     name: IS_GLOBAL_EDITION

@@ -33,12 +33,12 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 
 ## Download & Install
 
-1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.1.2_x64-setup.exe`**.
+1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.2.0_x64-setup.exe`**.
 2. Run it and follow the setup wizard.
 3. Open **peepDPI Global** and click **Yes** when Windows asks for administrator permission. peepDPI needs this to work with your network connection.
 4. The 3-step welcome wizard checks your system and helps you pick a profile. Or just click **Connect**.
 
-**Prefer not to install?** Download **`peepDPI-Global_1.1.2_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
+**Prefer not to install?** Download **`peepDPI-Global_1.2.0_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
 
 > Only download peepDPI from this GitHub page or [peepdpi.com/en](https://peepdpi.com/en). Copies from other sites may be modified.
 
@@ -48,7 +48,7 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 Each release includes a `SHA256SUMS.txt` file. Open PowerShell in your Downloads folder and run:
 
 ```powershell
-Get-FileHash .\peepDPI-Global_1.1.2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI-Global_1.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The code it prints should match the line for that file in `SHA256SUMS.txt`.
@@ -65,6 +65,7 @@ The code it prints should match the line for that file in `SHA256SUMS.txt`.
 
 **Find what works on your connection**
 - **7 ready-made profiles** for providers around the world, plus your own custom profiles.
+- **Experimental zapret profiles**: 4 profiles that run on the zapret and zapret2 engines next to GoodbyeDPI, with Discord voice chat support. Instant Mode only for now.
 - **Auto Benchmark** tries each profile against the sites you choose and recommends the fastest one that works.
 - **Detect My ISP** suggests a good starting profile. It only runs when you click it, and your IP address is never stored.
 
@@ -121,6 +122,7 @@ Start with the default, **Global Standard**. If a site still doesn't open or fee
 | **Fake Packet / Wrong Checksum** | The simpler profiles don't get through |
 | **TTL Hop Limit** | None of the above work on your provider |
 | **Safe Minimal** | You want the lightest setting, best for games and banking |
+| **zapret — Fake + Auto TTL** *(experimental)* | Discord or Discord voice chat does not work with the other profiles |
 
 ---
 
