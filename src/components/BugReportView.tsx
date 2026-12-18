@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { GITHUB_REPO_URL } from "../changelog";
-import { useI18n } from "../i18n";
+import { localizeBackendError, useI18n } from "../i18n";
 import type {
   BugReportCategory,
   BugReportSubmission,
@@ -118,7 +118,7 @@ export function BugReportView({
           "error",
           tr(
             `Sistem hata analizi yapılamadı: ${String(e)}`,
-            `Failed to analyze system diagnostics: ${String(e)}`
+            `Failed to analyze system diagnostics: ${localizeBackendError(e, "en")}`
           )
         );
       } finally {

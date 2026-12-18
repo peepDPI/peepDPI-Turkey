@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { translateErrorToEnglish } from "./backendErrors";
 import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
@@ -554,6 +555,14 @@ export function localizeDetailText(
   if (!detail) return "";
   if (lang === "tr") return detail;
   return detail
+    .replace(/hedefe erişildi/g, "sites reached")
+    .replace(/\(kısmi\)/g, "(partial)")
+    .replace(/· ort\./g, "· avg")
+    .replace(/hedefe ulaşılamadı \(DPI engeli veya zaman aşımı\)/g, "sites reached (DPI block or timeout)")
+    .replace(/Zaman aşımı \(DPI engeli veya yanıt yok\)/g, "Timeout (DPI block or no response)")
+    .replace(/Bağlantı reddedildi \/ TLS el sıkışması engellendi/g, "Connection refused / TLS handshake blocked")
+    .replace(/HTTP istemcisi oluşturulamadı:/g, "Could not create the HTTP client:")
+    .replace(/Sonuç alınamadı/g, "No result")
     .replace(/Erişim başarılı/g, "Reachable")
     .replace(/hedef başarılı/g, "targets reachable")
     .replace(/hedefe ulaşıldı \(manuel DNS gerekli\)/g, "targets reached (manual DNS required)")
@@ -621,7 +630,16 @@ const EXACT_LOG_EN: Record<string, string> = {
   "GoodbyeDPI Windows servisi başlatıldı (otomatik başlangıç aktif).":
     "GoodbyeDPI Windows Service started (automatic startup enabled).",
   "GoodbyeDPI servisi başlatıldı.": "GoodbyeDPI service started.",
+  "GoodbyeDPI servisi yeniden başlatıldı.": "GoodbyeDPI service started again.",
   "GoodbyeDPI servisi durduruldu.": "GoodbyeDPI service stopped.",
+  "Windows DNS önbelleği temizlendi (ipconfig /flushdns).":
+    "Windows DNS cache flushed (ipconfig /flushdns).",
+  "Çakışan arka plan GoodbyeDPI Windows servisi durduruldu.":
+    "Stopped the conflicting GoodbyeDPI Windows service.",
+  "Birden fazla çalışan/takılı kalmış DPI motoru süreçleri temizlendi.":
+    "Ended extra or stuck DPI engine processes.",
+  "Windows servisi durduruldu; peepDPI şimdi bu profille Anlık Mod'da çalışıyor.":
+    "The Windows service was stopped; peepDPI now runs this profile in Instant Mode.",
   "GoodbyeDPI servisi zaten durdurulmuş.":
     "GoodbyeDPI service is already stopped.",
   "Windows başlangıcında tepside otomatik başlatma (UAC'siz) etkinleştirildi.":
@@ -752,6 +770,18 @@ export function localizeLogMessage(
     return `Connection active — ${m[1]} (PID: ${m[2]})${
       m[3] ? " [Domain List Active]" : ""
     }`;
+  }
+  if ((m = message.match(/^Önceki bağlantı yeniden açılamadı: (.+)$/s))) {
+    return `The previous connection could not be restored: ${localizeBackendError(m[1], lang)}`;
+  }
+  if ((m = message.match(/^'(.+)' profili doğrulandı ve kalıcı olarak aktif edildi\.$/))) {
+    return `The '${m[1]}' profile works and is now your active profile.`;
+  }
+  if ((m = message.match(/^Denenen profiller yanıt vermedi: (.+)$/))) {
+    return `Profiles tried without success: ${m[1]}`;
+  }
+  if ((m = message.match(/^Yedek profile geçildi: (.+)$/))) {
+    return `Switched to backup profile: ${m[1]}`;
   }
   if ((m = message.match(/^Global kısayol etkinleştirildi: (.+)$/))) {
     return `Global hotkey enabled: ${m[1]}`;
@@ -959,6 +989,16 @@ export function localizeLogEntry(entry: LogEntry, lang: ResolvedLang): LogEntry 
     source: localizeLogSource(entry.source, lang),
     message: localizeLogMessage(entry.message, lang),
   };
+}
+
+/**
+ * Translates an error returned by the backend. Unlike localizeBackendMessage it never
+ * guesses from keywords, so a failure can't turn into a success message.
+ */
+export function localizeBackendError(error: unknown, lang: ResolvedLang): string {
+  const msg = String(error);
+  if (lang === "tr") return msg;
+  return translateErrorToEnglish(msg) ?? localizeLogMessage(msg, lang);
 }
 
 export function localizeBackendMessage(

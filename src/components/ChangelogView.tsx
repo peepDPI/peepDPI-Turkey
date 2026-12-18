@@ -21,7 +21,7 @@ import {
   GITHUB_RELEASES_URL,
   GITHUB_REPO_SLUG,
 } from "../changelog";
-import { useI18n } from "../i18n";
+import { localizeBackendError, useI18n } from "../i18n";
 import type {
   GithubRelease,
   UpdateCheckResult,
@@ -438,7 +438,7 @@ export function ChangelogView({
             <span>
               {tr(
                 `GitHub'a ulaşılamadı (${releasesError}). Uygulamanın içindeki sürüm notları gösteriliyor.`,
-                `Could not reach GitHub (${releasesError}). Showing the release notes built into the app.`
+                `Could not reach GitHub (${localizeBackendError(releasesError, "en")}). Showing the release notes built into the app.`
               )}
             </span>
           </div>

@@ -22,7 +22,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { localizeDnsPreset, localizeProfile, useI18n } from "../i18n";
+import { localizeBackendError, localizeDnsPreset, localizeProfile, useI18n } from "../i18n";
 import SubTabs, { type SubTabItem } from "./SubTabs";
 import type {
   AppSettings,
@@ -434,7 +434,7 @@ export function ProfilesView({
         )
       );
     } catch (e) {
-      setDomainError(String(e));
+      setDomainError(localizeBackendError(e, lang));
     }
   };
 
@@ -453,7 +453,7 @@ export function ProfilesView({
         )
       );
     } catch (e) {
-      setDomainError(String(e));
+      setDomainError(localizeBackendError(e, lang));
     } finally {
       setRemoteSyncBusy(false);
     }

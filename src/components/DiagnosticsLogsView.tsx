@@ -23,7 +23,9 @@ import {
 import {
   localizeDefenderStatus,
   localizeDiagnostics,
+  localizeDetailText,
   localizeLogEntry,
+  localizeLogMessage,
   localizeRecoveryReport,
   useI18n,
 } from "../i18n";
@@ -696,7 +698,7 @@ export function DiagnosticsLogsView({
                           </div>
                           {!ep.ok && (
                             <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-2">
-                              {ep.detail}
+                              {localizeDetailText(ep.detail, lang)}
                             </div>
                           )}
                         </div>
@@ -735,7 +737,7 @@ export function DiagnosticsLogsView({
                         className="flex items-start gap-1.5 text-[11px] text-zinc-700 dark:text-zinc-300"
                       >
                         <Check className="w-3 h-3 text-zinc-950 dark:text-white shrink-0 mt-0.5" />
-                        <span>{act}</span>
+                        <span>{localizeLogMessage(act, lang)}</span>
                       </div>
                     ))}
                   </div>

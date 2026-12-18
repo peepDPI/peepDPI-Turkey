@@ -138,7 +138,13 @@ fn localize_log_source<'a>(source: &'a str, is_en: bool) -> &'a str {
 }
 
 fn localize_probe_detail_en(text: &str) -> String {
-    text.replace("Erişim başarılı", "Reachable")
+    text.replace("hedefe erişildi", "sites reached")
+        .replace("(kısmi)", "(partial)")
+        .replace("· ort.", "· avg")
+        .replace("hedefe ulaşılamadı (DPI engeli veya zaman aşımı)", "sites reached (DPI block or timeout)")
+        .replace("Zaman aşımı (DPI engeli veya yanıt yok)", "Timeout (DPI block or no response)")
+        .replace("Bağlantı reddedildi / TLS el sıkışması engellendi", "Connection refused / TLS handshake blocked")
+        .replace("Erişim başarılı", "Reachable")
         .replace("hedef başarılı", "targets reachable")
         .replace(
             "hedefe ulaşıldı (manuel DNS gerekli)",
@@ -186,6 +192,9 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
             return "GoodbyeDPI Windows Service started (automatic startup enabled).".into()
         }
         "GoodbyeDPI servisi başlatıldı." => return "GoodbyeDPI service started.".into(),
+        "GoodbyeDPI servisi yeniden başlatıldı." => {
+            return "GoodbyeDPI service started again.".into()
+        }
         "GoodbyeDPI servisi durduruldu." => return "GoodbyeDPI service stopped.".into(),
         "GoodbyeDPI servisi zaten durdurulmuş." => {
             return "GoodbyeDPI service is already stopped.".into()
@@ -290,6 +299,13 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
     if let Some(rest) = message.strip_prefix("Bağlantı aktif — ") {
         let translated = rest.replace(" [Domain Listesi Aktif]", " [Domain List Active]");
         return format!("Connection active — {translated}");
+    }
+
+    if let Some(rest) = message.strip_prefix("Önceki bağlantı yeniden açılamadı: ") {
+        return format!(
+            "The previous connection could not be restored: {}",
+            localize_log_message(rest, is_en)
+        );
     }
 
     if let Some(rest) = message.strip_prefix("Global kısayol etkinleştirildi: ") {

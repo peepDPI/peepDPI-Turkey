@@ -191,6 +191,8 @@ pub fn stage_service_binaries(src_dir: &Path, arch: &str) -> PathBuf {
     }
 }
 
+const SERVICE_RUNNING_TEXT: &str = "Çalışıyor";
+
 fn parse_sc_state(stdout: &str) -> (bool, bool, String) {
     let upper = stdout.to_uppercase();
     if upper.contains("1060") || !upper.contains("STATE") {
@@ -201,7 +203,7 @@ fn parse_sc_state(stdout: &str) -> (bool, bool, String) {
         let line_upper = trimmed.to_uppercase();
         if line_upper.starts_with("STATE") {
             if line_upper.contains(": 4") || line_upper.contains("RUNNING") {
-                return (true, true, "Çalışıyor".into());
+                return (true, true, SERVICE_RUNNING_TEXT.into());
             } else if line_upper.contains(": 2") || line_upper.contains("START_PENDING") {
                 return (true, true, "Başlatılıyor".into());
             } else if line_upper.contains(": 3") || line_upper.contains("STOP_PENDING") {
@@ -348,6 +350,22 @@ pub fn start_existing_service() -> Result<String, String> {
     } else {
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Err(format!("Servis başlatılamadı: {text}"))
+    }
+}
+
+/// Waits until the GoodbyeDPI service reports that it is running, or the time is up.
+pub fn wait_until_service_runs(limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    loop {
+        // A service that is still starting also counts as "running" in the status query.
+        let (_, running, state_text) = query_single_service_running("GoodbyeDPI");
+        if running && state_text == SERVICE_RUNNING_TEXT {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(250));
     }
 }
 

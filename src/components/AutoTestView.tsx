@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   CheckCircle2,
+  CircleDot,
   Clock,
   FlaskConical,
   Loader2,
@@ -12,12 +13,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { localizeDetailText, useI18n } from "../i18n";
-import type { ProfileTestResult } from "../types";
+import { isPartialResult, type ProfileTestResult } from "../types";
 
 interface AutoTestViewProps {
   testing: boolean;
   isAdmin: boolean;
   defaultUrl: string;
+  builtinProfileCount: number;
   customProfileCount: number;
   results: ProfileTestResult[];
   onStartTest: (targetUrls: string[], includeCustomProfiles: boolean) => void;
@@ -46,6 +48,7 @@ export function AutoTestView({
   testing,
   isAdmin,
   defaultUrl,
+  builtinProfileCount,
   customProfileCount,
   results,
   onStartTest,
@@ -113,7 +116,7 @@ export function AutoTestView({
     })[0];
   }, [results]);
 
-  const totalProfilesToTest = 7 + (includeCustom ? customProfileCount : 0);
+  const totalProfilesToTest = builtinProfileCount + (includeCustom ? customProfileCount : 0);
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
@@ -301,7 +304,9 @@ export function AutoTestView({
             </div>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide opacity-75">
-                {tr("En İyi Profil Bulundu", "Best Profile Found")}
+                {isPartialResult(bestWorking)
+                  ? tr("En Çok Siteyi Açan Profil", "Profile That Opened the Most Sites")
+                  : tr("En İyi Profil Bulundu", "Best Profile Found")}
               </div>
               <div className="text-sm font-bold mt-0.5 flex items-center gap-2">
                 <span>{bestWorking.profileName}</span>
@@ -335,8 +340,8 @@ export function AutoTestView({
           </h3>
           <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
             {tr(
-              "Sitelerinizi seçip testi başlatın; her profil bu siteleri açıp açamadığına ve ne kadar hızlı açtığına göre puanlanır. Test sürerken mevcut bağlantınız geçici olarak durdurulur.",
-              "Pick your sites and start the test; each profile is scored by whether and how fast it opens them. Your current connection is paused while the test runs."
+              "Sitelerinizi seçip testi başlatın; her profil bu siteleri açıp açamadığına ve ne kadar hızlı açtığına göre puanlanır. Test sürerken mevcut bağlantınız durdurulur, test bitince yeniden açılır.",
+              "Pick your sites and start the test; each profile is scored by whether and how fast it opens them. Your current connection is paused during the test and comes back when it ends."
             )}
           </p>
         </div>
@@ -359,6 +364,8 @@ export function AutoTestView({
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     {r.status === "testing" ? (
                       <Loader2 className="w-4 h-4 text-zinc-900 dark:text-white animate-spin shrink-0" />
+                    ) : isPartialResult(r) ? (
+                      <CircleDot className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
                     ) : r.status === "success" ? (
                       <CheckCircle2 className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                     ) : r.status === "failed" ? (
@@ -384,7 +391,7 @@ export function AutoTestView({
                       </div>
                       <p
                         className={`text-[11px] truncate mt-0.5 ${
-                          r.status === "success"
+                          r.status === "success" && !isPartialResult(r)
                             ? "text-zinc-800 dark:text-zinc-200 font-medium"
                             : "text-zinc-500 dark:text-zinc-400"
                         }`}
@@ -422,7 +429,7 @@ export function AutoTestView({
                     {r.targetResults.map((resItem) => (
                       <span
                         key={resItem.url}
-                        title={resItem.detail}
+                        title={localizeDetailText(resItem.detail, lang)}
                         className={`inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-md border ${
                           resItem.ok
                             ? "bg-zinc-100 dark:bg-black border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"

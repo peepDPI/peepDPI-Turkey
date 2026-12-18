@@ -375,6 +375,75 @@ async fn stop_instant_internal(
     }
 }
 
+/// What was connected before a test or repair took the connection over.
+struct PreviousConnection {
+    /// Profile that was running in Instant Mode.
+    profile_id: Option<String>,
+    service_running: bool,
+}
+
+impl PreviousConnection {
+    async fn capture(state: &AppState) -> Self {
+        let profile_id = {
+            let g = state.process.lock().await;
+            g.child.as_ref().and(g.active_profile_id.clone())
+        };
+        let service_running = tokio::task::spawn_blocking(system::query_service_status)
+            .await
+            .unwrap_or_default()
+            .running;
+        Self { profile_id, service_running }
+    }
+
+    /// Brings the connection back to how it was, replacing whatever runs now.
+    async fn restore(&self, app: &AppHandle, state: &AppState) -> Result<(), String> {
+        if let Some(profile_id) = &self.profile_id {
+            return start_instant_internal(app, state, profile_id, false).await.map(|_| ());
+        }
+        let _ = stop_instant_internal(app, state, true).await;
+        if !self.service_running {
+            return Ok(());
+        }
+        engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
+        let msg = tokio::task::spawn_blocking(|| {
+            if system::query_service_status().running {
+                return Ok(None);
+            }
+            system::start_existing_service()?;
+            system::wait_until_service_runs(Duration::from_secs(5))
+                .then_some(Some("GoodbyeDPI servisi yeniden başlatıldı."))
+                .ok_or_else(|| "Servis başlatılamadı: zamanında çalışmaya başlamadı.".to_string())
+        })
+        .await
+        .map_err(|e| format!("Görev hatası: {e}"))??;
+        if let Some(msg) = msg {
+            state.push_log(app, "success", "Servis", msg);
+        }
+        Ok(())
+    }
+
+    /// Like `restore`, but tells the user when the connection could not be brought back.
+    async fn restore_or_warn(&self, app: &AppHandle, state: &AppState) {
+        if let Err(e) = self.restore(app, state).await {
+            state.push_log(app, "error", "Motor", format!("Önceki bağlantı yeniden açılamadı: {e}"));
+            notify_if_allowed(
+                state,
+                "disconnect",
+                ui_lang::text("peepDPI Bağlantısı Kapalı", "peepDPI Is Disconnected"),
+                ui_lang::text(
+                    "Önceki bağlantınız yeniden açılamadı. Yeniden bağlanmak için peepDPI'ı açın.",
+                    "Your previous connection could not be restored. Open peepDPI to reconnect.",
+                ),
+            );
+        }
+    }
+}
+
+/// Label for the tray menu when only the Windows service is running.
+fn service_tray_label(status: &AppStatus) -> Option<&'static str> {
+    (status.service.running && !status.instant_running).then_some(TRAY_SERVICE_LABEL)
+}
+
 /// Ends engines an earlier session left running (see `engine::end_leftover_engines`) and logs it.
 async fn end_leftover_engines_logged(app: &AppHandle, state: &AppState) {
     if engine::end_leftover_engines(app, state.arch).await > 0 {
@@ -1409,11 +1478,9 @@ async fn run_auto_profile_test(
         return Err("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.".into());
     }
 
+    let previous = PreviousConnection::capture(&state).await;
     let _ = stop_instant_internal(&app, &state, true).await;
-    let svc = tokio::task::spawn_blocking(system::query_service_status)
-        .await
-        .unwrap_or_default();
-    if svc.running {
+    if previous.service_running {
         state.push_log(
             &app,
             "warn",
@@ -1596,9 +1663,15 @@ async fn run_auto_profile_test(
         let _ = app.emit("auto-test-progress", &results);
     }
 
+    // Restore while `testing` is still set, so background checks do not step in halfway.
+    previous.restore_or_warn(&app, &state).await;
     state.testing.store(false, Ordering::SeqCst);
     let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.instant_running || status.service.running, None);
+    rebuild_tray_menu(
+        &app,
+        status.instant_running || status.service.running,
+        service_tray_label(&status),
+    );
     let _ = app.emit("status-changed", &status);
     state.push_log(
         &app,
@@ -2515,6 +2588,33 @@ async fn run_manual_failover(
     execute_failover_internal(&app, &state, "Manuel tetikleme").await
 }
 
+/// Built-in profiles the Discord repair tries, in order. The zapret ones come last:
+/// they are experimental, but get past blocks that GoodbyeDPI cannot.
+fn discord_repair_order() -> &'static [&'static str] {
+    if cfg!(feature = "global") {
+        &[
+            "global_default",
+            "global_sni_frag",
+            "global_wrong_checksum",
+            "global_balanced",
+            "global_ttl5",
+            "zapret_autottl",
+            "zapret_ttl5",
+        ]
+    } else {
+        &[
+            "superonline_alt4",
+            "turkey_default",
+            "superonline_alt5",
+            "superonline_alt3",
+            "superonline_alt2",
+            "superonline_alt6",
+            "zapret_autottl",
+            "zapret_ttl5",
+        ]
+    }
+}
+
 #[tauri::command]
 async fn run_discord_repair(
     app: AppHandle,
@@ -2598,10 +2698,7 @@ async fn run_discord_repair(
     apply_tray_visual_icon(&app, TrayVisualState::Testing, false);
 
     let mut actions_taken: Vec<String> = Vec::new();
-    let (was_running, original_profile_id) = {
-        let g = state.process.lock().await;
-        (g.child.is_some(), g.active_profile_id.clone())
-    };
+    let previous = PreviousConnection::capture(&state).await;
 
     // 1. Flush Windows DNS cache
     if let Ok(Ok(_)) = tokio::task::spawn_blocking(system::flush_dns_cache).await {
@@ -2615,18 +2712,22 @@ async fn run_discord_repair(
     let diag = tokio::task::spawn_blocking(move || system::run_diagnostics(&app_clone, admin, arch))
         .await
         .ok();
-    let svc = tokio::task::spawn_blocking(system::query_service_status)
-        .await
-        .unwrap_or_default();
 
-    if svc.running {
+    // The service only conflicts when Instant Mode runs next to it.
+    if previous.service_running && previous.profile_id.is_some() {
         let _ = tokio::task::spawn_blocking(system::stop_existing_service).await;
         actions_taken.push("Çakışan arka plan GoodbyeDPI Windows servisi durduruldu.".into());
     }
     let mut cleaned_duplicates = false;
+    // A zapret profile legitimately runs two processes: the engine and its DNS companion.
+    let expected_processes = {
+        let g = state.process.lock().await;
+        let own = usize::from(g.child.is_some()) + usize::from(g.dns_companion.is_some());
+        (own + usize::from(previous.service_running)).max(1)
+    };
     if diag
         .as_ref()
-        .map(|d| d.windivert_processes.len() > 1)
+        .map(|d| d.windivert_processes.len() > expected_processes)
         .unwrap_or(false)
     {
         let _ = stop_instant_internal(&app, &state, false).await;
@@ -2642,13 +2743,8 @@ async fn run_discord_repair(
         tokio::time::sleep(Duration::from_millis(450)).await;
         actions_taken.push("Birden fazla çalışan/takılı kalmış DPI motoru süreçleri temizlendi.".into());
         cleaned_duplicates = true;
-    }
-
-    if cleaned_duplicates && was_running {
-        if let Some(ref orig) = original_profile_id {
-            let _ = start_instant_internal(&app, &state, orig, true).await;
-            tokio::time::sleep(Duration::from_millis(800)).await;
-        }
+        previous.restore_or_warn(&app, &state).await;
+        tokio::time::sleep(Duration::from_millis(800)).await;
     }
 
     // 3. Re-check after DNS flush & cleanup
@@ -2676,27 +2772,8 @@ async fn run_discord_repair(
     // 4. If updater or main Discord still fails, test curated fast repair profiles
     if !repaired {
         let settings = state.settings.lock().unwrap().clone();
-        let repair_order: &[&str] = if cfg!(feature = "global") {
-            &[
-                "global_default",
-                "global_sni_frag",
-                "global_wrong_checksum",
-                "global_balanced",
-                "global_ttl5",
-            ]
-        } else {
-            &[
-                "superonline_alt4",
-                "turkey_default",
-                "superonline_alt5",
-                "superonline_alt3",
-                "superonline_alt2",
-                "superonline_alt6",
-            ]
-        };
-
         let mut tried_names: Vec<String> = Vec::new();
-        for pid in repair_order {
+        for pid in discord_repair_order() {
             let Some(profile) = find_profile_in(pid, &settings.custom_profiles) else {
                 continue;
             };
@@ -2747,6 +2824,11 @@ async fn run_discord_repair(
                     "'{}' profili doğrulandı ve kalıcı olarak aktif edildi.",
                     profile.name
                 ));
+                if previous.service_running && previous.profile_id.is_none() {
+                    actions_taken.push(
+                        "Windows servisi durduruldu; peepDPI şimdi bu profille Anlık Mod'da çalışıyor.".into(),
+                    );
+                }
                 break;
             }
         }
@@ -2758,20 +2840,18 @@ async fn run_discord_repair(
                     tried_names.join(", ")
                 ));
             }
-            if was_running {
-                if let Some(ref orig) = original_profile_id {
-                    let _ = start_instant_internal(&app, &state, orig, true).await;
-                }
-            } else {
-                let _ = stop_instant_internal(&app, &state, true).await;
-            }
+            previous.restore_or_warn(&app, &state).await;
             current_endpoints = automation::probe_discord_endpoints().await;
         }
     }
 
     drop(_guard);
     let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.instant_running || status.service.running, None);
+    rebuild_tray_menu(
+        &app,
+        status.instant_running || status.service.running,
+        service_tray_label(&status),
+    );
     let _ = app.emit("status-changed", &status);
 
     let (diagnosed_issue, recommendation_tr, recommendation_en) = if repaired {
@@ -2799,8 +2879,8 @@ async fn run_discord_repair(
     } else {
         (
             "unresolved".into(),
-            "Denenen profiller Discord'un güncelleme engelini aşamadı. Profiller ekranından \"zapret — Sahte Paket + Otomatik TTL\" profilini deneyin ya da Adaptör DNS ekranından Şifreli DNS (DoH) açıp yeniden deneyin. Kaspersky gibi bir antivirüs kullanıyorsanız onu da kontrol edin.".into(),
-            "The profiles tried could not get past the block on Discord's update server. Try the \"zapret — Fake + Auto TTL\" profile on the Profiles screen, or turn on Encrypted DNS (DoH) on the Adapter DNS screen and try again. If you use an antivirus such as Kaspersky, check it too.".into(),
+            "Denenen profiller, zapret dahil, Discord'un güncelleme engelini aşamadı. Adaptör DNS ekranından Şifreli DNS (DoH) açıp yeniden deneyin. Kaspersky gibi bir antivirüs kullanıyorsanız onu da kontrol edin.".into(),
+            "The profiles tried, including zapret, could not get past the block on Discord's update server. Turn on Encrypted DNS (DoH) on the Adapter DNS screen and try again. If you use an antivirus such as Kaspersky, check it too.".into(),
         )
     };
 
@@ -4232,6 +4312,27 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discord_repair_tries_existing_profiles_and_ends_with_zapret() {
+        let builtin = get_builtin_profiles();
+        let engines: Vec<engine::EngineKind> = discord_repair_order()
+            .iter()
+            .map(|id| {
+                builtin
+                    .iter()
+                    .find(|p| p.id == *id)
+                    .unwrap_or_else(|| panic!("unknown profile {id}"))
+                    .engine
+            })
+            .collect();
+        let first_zapret = engines
+            .iter()
+            .position(|e| *e != engine::EngineKind::Goodbyedpi)
+            .expect("no zapret profile in the repair order");
+        assert!(first_zapret > 0);
+        assert!(engines[first_zapret..].iter().all(|e| *e == engine::EngineKind::Zapret));
+    }
 
     #[test]
     fn test_backup_import_sanitizes_and_validates() {

@@ -17,6 +17,7 @@ import { Titlebar } from "./components/Titlebar";
 import { IS_GLOBAL_EDITION } from "./changelog";
 import {
   LanguageProvider,
+  localizeBackendError,
   localizeBackendMessage,
   localizeDohStatus,
   localizeProfile,
@@ -51,6 +52,7 @@ import type {
   UpdateCheckResult,
   UpdateDownloadProgress,
 } from "./types";
+import { isPartialResult } from "./types";
 
 const DEFAULT_SETTINGS: AppSettings = {
   selectedProfileId: IS_GLOBAL_EDITION ? "global_default" : "turkey_default",
@@ -340,15 +342,20 @@ export default function App() {
     [resolvedLang]
   );
 
+  // Errors from the backend are Turkish; they are translated here for every caller.
   const showToast = useCallback(
     (kind: "success" | "error", message: string) => {
       const id = Date.now();
-      setToast({ id, kind, message });
+      setToast({
+        id,
+        kind,
+        message: kind === "error" ? localizeBackendError(message, resolvedLang) : message,
+      });
       setTimeout(() => {
         setToast((prev) => (prev?.id === id ? null : prev));
       }, 4200);
     },
-    []
+    [resolvedLang]
   );
 
   const refreshStatus = useCallback(async () => {
@@ -562,7 +569,7 @@ export default function App() {
           "error",
           tr(
             `Başlangıç verileri yüklenemedi: ${String(e)}`,
-            `Failed to load initial data: ${String(e)}`
+            `Failed to load initial data: ${localizeBackendError(e, "en")}`
           )
         );
       }
@@ -908,19 +915,35 @@ export default function App() {
           includeCustomProfiles
         );
         setTestResults(res);
-        const working = res.filter((r) => r.status === "success").length;
-        showToast(
-          working > 0 ? "success" : "error",
-          working > 0
-            ? tr(
-                `Test tamamlandı: ${working} profil çalışıyor.`,
-                `Test complete: ${working} profiles work.`
-              )
-            : tr(
-                "Test tamamlandı: Hiçbir profil seçtiğiniz siteleri açamadı.",
-                "Test complete: no profile could open the sites you picked."
-              )
-        );
+        const working = res.filter((r) => r.status === "success");
+        const full = working.filter((r) => !isPartialResult(r)).length;
+        if (res.some((r) => r.status === "cancelled")) {
+          showToast("success", tr("Test durduruldu.", "Test stopped."));
+        } else if (full > 0) {
+          showToast(
+            "success",
+            tr(
+              `Test tamamlandı: ${full} profil seçtiğiniz sitelerin hepsini açtı.`,
+              `Test complete: ${full} ${full === 1 ? "profile" : "profiles"} opened all the sites you picked.`
+            )
+          );
+        } else if (working.length > 0) {
+          showToast(
+            "success",
+            tr(
+              `Test tamamlandı: Hiçbir profil sitelerin hepsini açamadı; ${working.length} profil bir kısmını açtı.`,
+              `Test complete: no profile opened all the sites; ${working.length} opened some of them.`
+            )
+          );
+        } else {
+          showToast(
+            "error",
+            tr(
+              "Test tamamlandı: Hiçbir profil seçtiğiniz siteleri açamadı.",
+              "Test complete: no profile could open the sites you picked."
+            )
+          );
+        }
       } catch (e) {
         showToast("error", String(e));
       } finally {
@@ -1309,7 +1332,7 @@ export default function App() {
       await refreshStatus();
       showToast("success", localizeBackendMessage(msg, resolvedLang));
     } catch (e) {
-      showToast("error", localizeBackendMessage(String(e), resolvedLang));
+      showToast("error", String(e));
     } finally {
       setFailoverBusy(false);
     }
@@ -1329,7 +1352,7 @@ export default function App() {
           resolvedLang === "en" ? rep.recommendationEn : rep.recommendationTr
         );
       } catch (e) {
-        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+        showToast("error", String(e));
       } finally {
         setDiscordRepairBusy(false);
       }
@@ -1479,7 +1502,7 @@ export default function App() {
               )
         );
       } catch (e) {
-        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+        showToast("error", String(e));
       } finally {
         setQuicBusy(false);
       }
@@ -1506,7 +1529,7 @@ export default function App() {
               )
         );
       } catch (e) {
-        showToast("error", localizeBackendMessage(String(e), resolvedLang));
+        showToast("error", String(e));
       } finally {
         setQuicBusy(false);
       }
@@ -1524,7 +1547,7 @@ export default function App() {
         resolvedLang === "en" ? rep.recommendationEn : rep.recommendationTr
       );
     } catch (e) {
-      showToast("error", localizeBackendMessage(String(e), resolvedLang));
+      showToast("error", String(e));
     } finally {
       setVoiceBusy(false);
     }
@@ -1774,6 +1797,7 @@ export default function App() {
               testing={testing}
               isAdmin={Boolean(status?.isAdmin)}
               defaultUrl={settings.testUrl}
+              builtinProfileCount={profiles.filter((p) => !p.isCustom).length}
               customProfileCount={settings.customProfiles.length}
               results={testResults}
               onStartTest={handleStartAutoTest}

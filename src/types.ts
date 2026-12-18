@@ -158,6 +158,11 @@ export interface ProfileTestResult {
   detail: string;
 }
 
+/** True when a profile opened some, but not all, of the tested sites. */
+export function isPartialResult(r: ProfileTestResult): boolean {
+  return r.status === "success" && r.passedTargets < r.totalTargets;
+}
+
 export interface ConnectionProbeResult {
   url: string;
   ok: boolean;

@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.2";
+export const APP_VERSION = "1.2.3";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,37 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.2.3",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.2.3 — Your Connection Comes Back"
+      : "peepDPI v1.2.3 — Bağlantınız Geri Geliyor",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Your connection comes back after a test:** the Auto Benchmark stopped your running connection or the Windows service and left it off when it finished. Now your previous connection starts again when the test ends or when you stop it, and you get a notification if it can't.",
+          "- **Discord repair no longer turns off a working service:** the repair could stop the Windows service even when Discord was opening fine. Now it leaves a healthy service alone, and brings your previous connection back if the repair does not help.",
+          "- **Discord repair also tries zapret:** if the GoodbyeDPI profiles can't open Discord, it also tries \"zapret — Fake + Auto TTL\" and \"zapret — Fake + TTL 5\".",
+          "- **Clearer test results:** the Auto Benchmark now shows the real number of profiles, and tells profiles that opened all the sites you picked from those that opened only some.",
+          "- **Errors in English:** error messages, repair steps and test details could still appear in Turkish in the English interface. They are now in English.",
+          "",
+          "Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Testten sonra bağlantınız geri açılır:** Otomatik Test, çalışan bağlantınızı ya da Windows servisini durduruyor ve bitince kapalı bırakıyordu. Artık test bittiğinde ya da siz durdurduğunuzda önceki bağlantınız yeniden açılır; açılamazsa bildirim alırsınız.",
+          "- **Discord onarımı çalışan servisi kapatmaz:** Onarım, Discord açılıyorken bile Windows servisini durdurabiliyordu. Artık sağlam çalışan servise dokunmaz; onarım sonuç vermezse önceki bağlantınızı geri açar.",
+          "- **Discord onarımı zapret'i de dener:** GoodbyeDPI profilleri Discord'u açamazsa \"zapret — Sahte Paket + Otomatik TTL\" ve \"zapret — Sahte Paket + TTL 5\" profilleri de denenir.",
+          "- **Daha net test sonuçları:** Otomatik Test artık gerçek profil sayısını gösterir ve seçtiğiniz sitelerin hepsini açan profilleri, yalnızca bir kısmını açanlardan ayırır.",
+          "- **İngilizce arayüzde İngilizce hatalar:** Uygulamayı İngilizce kullananlar hata mesajlarını, onarım adımlarını ve test ayrıntılarını artık Türkçe değil İngilizce görür.",
+          "",
+          "Ayarlarınız, profilleriniz ve Site Listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-18T19:35:13Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.3`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.2.2",
     name: IS_GLOBAL_EDITION
