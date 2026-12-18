@@ -336,6 +336,12 @@ export default function App() {
     settings.language,
     status?.edition || (IS_GLOBAL_EDITION ? "global" : "turkey")
   );
+
+  // Also decides how CSS uppercases text: "i" becomes "İ" under lang="tr".
+  useEffect(() => {
+    document.documentElement.lang = resolvedLang;
+  }, [resolvedLang]);
+
   const tr = useCallback(
     (turkish: string, english: string) =>
       resolvedLang === "en" ? english : turkish,
@@ -819,6 +825,29 @@ export default function App() {
       setBusy(false);
     }
   }, [settings.selectedProfileId, showToast, tr]);
+
+  /** Puts the profile the Discord repair found into the installed Windows service. */
+  const handleApplyRepairToService = useCallback(async () => {
+    const profileId = discordRepairReport?.appliedProfileId;
+    if (!profileId) return;
+    setBusy(true);
+    try {
+      setStatus(await api.installService(profileId));
+      setDiscordRepairReport((prev) => prev && { ...prev, serviceUpdate: null });
+      showToast(
+        "success",
+        tr(
+          "Windows servisi artık bu profille çalışıyor.",
+          "The Windows service now runs with this profile."
+        )
+      );
+    } catch (e) {
+      showToast("error", String(e));
+      refreshStatus();
+    } finally {
+      setBusy(false);
+    }
+  }, [discordRepairReport, refreshStatus, showToast, tr]);
 
   const handleStartService = useCallback(async () => {
     setBusy(true);
@@ -1856,6 +1885,8 @@ export default function App() {
               onToggleDefenderExclusion={handleToggleDefenderExclusion}
               onRunEmergencyRecovery={handleRunEmergencyRecovery}
               onRunDiscordRepair={handleRunDiscordRepair}
+              serviceBusy={busy}
+              onApplyRepairToService={handleApplyRepairToService}
               onRefreshQuicStatus={refreshQuicStatus}
               onSetBrowserQuic={handleSetBrowserQuic}
               onSetAllBrowsersQuic={handleSetAllBrowsersQuic}

@@ -298,6 +298,18 @@ pub fn custom_to_profile(cp: &CustomProfile) -> Profile {
     }
 }
 
+/// The profile's short label in the interface language, for texts the backend shows itself.
+/// Built-in profiles carry their edition's language; mirrors the shortLabels in `src/i18n.tsx`.
+pub fn short_label_in(profile: &Profile, english: bool) -> &str {
+    match (profile.id.as_str(), english) {
+        ("turkey_default", true) => "Standard TR",
+        ("global_nodns", false) => "Global DNS'siz",
+        ("global_balanced", false) => "Dengeli (-5)",
+        ("global_sni_frag", false) => "SNI Parçala",
+        _ => &profile.short_label,
+    }
+}
+
 pub fn get_all_profiles(custom_profiles: &[CustomProfile]) -> Vec<Profile> {
     let mut all = get_builtin_profiles();
     for cp in custom_profiles {

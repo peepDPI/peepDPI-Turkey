@@ -2,6 +2,7 @@ mod automation;
 mod bug_report;
 mod engine;
 mod hotkey;
+mod log_text;
 mod models;
 mod network_tools;
 mod notifications;
@@ -21,13 +22,13 @@ use models::{
     DefenderExclusionStatus, DiagnosticsReport, DiscordRepairReport, DiscordVoiceReport,
     DnsBenchmarkEntry, DnsPreset, DohStatus, EmergencyRecoveryReport, GithubRelease,
     IspDetectionResult, LogEntry, NetworkAdapterInfo, NetworkProfileRule, Profile,
-    ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult, SettingsBackupEnvelope,
-    UpdateCheckResult, WindowBounds,
+    ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult, ServiceUpdate,
+    SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
     get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain,
-    save_settings, sync_blacklist_file, validate_custom_args,
+    save_settings, short_label_in, sync_blacklist_file, validate_custom_args,
 };
 use state::AppState;
 use std::process::Stdio;
@@ -125,7 +126,7 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     let display_label = match active_label {
         Some(TRAY_SERVICE_LABEL) => if en { "Windows Service" } else { "Windows Servisi" },
         Some(label) => label,
-        None => selected_profile.map(|p| p.short_label.as_str()).unwrap_or("peepDPI"),
+        None => selected_profile.map(|p| short_label_in(p, en)).unwrap_or("peepDPI"),
     };
     let tr_en = |tr: &'static str, english: &'static str| if en { english } else { tr };
     let net_suffix = net_name
@@ -192,7 +193,7 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
             if let Ok(item) = MenuItem::with_id(
                 app,
                 format!("profile::{}", p.id),
-                format!("{prefix}{}", p.short_label),
+                format!("{prefix}{}", short_label_in(p, en)),
                 true,
                 None::<&str>,
             ) {
@@ -401,24 +402,22 @@ impl PreviousConnection {
             return start_instant_internal(app, state, profile_id, false).await.map(|_| ());
         }
         let _ = stop_instant_internal(app, state, true).await;
-        if !self.service_running {
+        let service_runs = || system::query_service_status().running;
+        if !self.service_running
+            || tokio::task::spawn_blocking(service_runs).await.unwrap_or(false)
+        {
             return Ok(());
         }
         engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
-        let msg = tokio::task::spawn_blocking(|| {
-            if system::query_service_status().running {
-                return Ok(None);
-            }
+        tokio::task::spawn_blocking(|| {
             system::start_existing_service()?;
             system::wait_until_service_runs(Duration::from_secs(5))
-                .then_some(Some("GoodbyeDPI servisi yeniden başlatıldı."))
+                .then_some(())
                 .ok_or_else(|| "Servis başlatılamadı: zamanında çalışmaya başlamadı.".to_string())
         })
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
-        if let Some(msg) = msg {
-            state.push_log(app, "success", "Servis", msg);
-        }
+        state.push_log(app, "success", "Servis", "GoodbyeDPI servisi yeniden başlatıldı.");
         Ok(())
     }
 
@@ -494,6 +493,24 @@ async fn start_instant_internal(
     let profile = find_profile_in(profile_id, &settings.custom_profiles)
         .ok_or_else(|| format!("Geçersiz profil ID: {profile_id}"))?;
 
+    // Prepare everything that can fail before stopping what runs now, so that an unwritable
+    // site list or a missing engine file does not cost the user a working connection.
+    let bl_path = sync_blacklist_file(
+        settings.blacklist_enabled,
+        &settings.blacklist_domains,
+        false,
+    )?;
+    let launch = engine::build_launch(
+        app,
+        state.arch,
+        &profile,
+        &settings.dns_preset_id,
+        &settings.custom_dns,
+        settings.force_dns_redir,
+        bl_path.as_deref(),
+    )
+    .inspect_err(|msg| state.push_log(app, "error", "Motor", msg))?;
+
     // Avoid WinDivert conflict if Windows service is running
     let svc_status = tokio::task::spawn_blocking(system::query_service_status)
         .await
@@ -513,22 +530,6 @@ async fn start_instant_internal(
     let _ = stop_instant_internal(app, state, !from_watchdog).await;
     end_leftover_engines_logged(app, state).await;
 
-    let bl_path = sync_blacklist_file(
-        settings.blacklist_enabled,
-        &settings.blacklist_domains,
-        false,
-    )?;
-
-    let launch = engine::build_launch(
-        app,
-        state.arch,
-        &profile,
-        &settings.dns_preset_id,
-        &settings.custom_dns,
-        settings.force_dns_redir,
-        bl_path.as_deref(),
-    )
-    .inspect_err(|msg| state.push_log(app, "error", "Motor", msg))?;
     engine::prepare_driver(&state.last_engine, launch.kind).await;
     let exe_name = launch.kind.exe_name();
     let engine_label = launch.kind.label();
@@ -630,7 +631,8 @@ async fn start_instant_internal(
             }
         ),
     );
-    rebuild_tray_menu(app, true, Some(&profile.short_label));
+    let label = short_label_in(&profile, ui_lang::is_english(&settings.language));
+    rebuild_tray_menu(app, true, Some(label));
 
     let status = build_status(app, state).await;
     let _ = app.emit("status-changed", &status);
@@ -1251,15 +1253,15 @@ async fn install_service(
     let src_dir = system::resolve_binary_dir(&app, state.arch)
         .ok_or("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.")?;
 
-    // Stop instant mode before installing Windows service
-    let _ = stop_instant_internal(&app, &state, true).await;
-    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
-
     let bl_path = sync_blacklist_file(
         settings.blacklist_enabled,
         &settings.blacklist_domains,
         true,
     )?;
+
+    // Stop instant mode before installing Windows service
+    let _ = stop_instant_internal(&app, &state, true).await;
+    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
 
     let args = build_profile_args(
         &profile,
@@ -2392,8 +2394,8 @@ async fn apply_network_rule_for_name(
             "watchdog",
             ui_lang::text("peepDPI — Ağ Kuralı Uygulandı", "peepDPI — Network Rule Applied"),
             ui_lang::text(
-                format!("'{net_name}' ağı için '{}' profili başlatıldı.", profile.short_label),
-                format!("Started the '{}' profile for '{net_name}'.", profile.short_label),
+                format!("'{net_name}' ağı için '{}' profili başlatıldı.", short_label_in(&profile, false)),
+                format!("Started the '{}' profile for '{net_name}'.", short_label_in(&profile, true)),
             ),
         );
     }
@@ -2423,22 +2425,20 @@ async fn execute_failover_internal(
 
     let settings = st.settings.lock().unwrap().clone();
     let all_profiles = get_all_profiles(&settings.custom_profiles);
-    let (was_running, current_pid) = {
-        let g = st.process.lock().await;
-        (g.child.is_some(), g.active_profile_id.clone())
-    };
+    let previous = PreviousConnection::capture(st).await;
+    let current_pid = previous.profile_id.as_deref();
 
     let mut candidates: Vec<Profile> = settings
         .failover_profile_ids
         .iter()
-        .filter(|pid| current_pid.as_deref() != Some(pid.as_str()))
+        .filter(|pid| current_pid != Some(pid.as_str()))
         .filter_map(|pid| all_profiles.iter().find(|p| &p.id == pid).cloned())
         .collect();
 
     if candidates.is_empty() {
         candidates = all_profiles
             .iter()
-            .filter(|p| current_pid.as_deref() != Some(p.id.as_str()))
+            .filter(|p| current_pid != Some(p.id.as_str()))
             .cloned()
             .collect();
     }
@@ -2446,6 +2446,14 @@ async fn execute_failover_internal(
     if candidates.is_empty() {
         return Err("Denenebilecek alternatif yedek profil bulunamadı.".into());
     }
+
+    // May fail, so it runs while the current connection is still up.
+    let bl_path = sync_blacklist_file(
+        settings.blacklist_enabled,
+        &settings.blacklist_domains,
+        false,
+    )
+    .inspect_err(|e| st.push_log(app, "error", "Failover", e))?;
 
     apply_tray_visual_icon(app, TrayVisualState::Testing, false);
 
@@ -2467,12 +2475,6 @@ async fn execute_failover_internal(
 
     let _ = stop_instant_internal(app, st, false).await;
     tokio::time::sleep(Duration::from_millis(350)).await;
-
-    let bl_path = sync_blacklist_file(
-        settings.blacklist_enabled,
-        &settings.blacklist_domains,
-        false,
-    )?;
 
     let mut winner: Option<(Profile, Option<u64>)> = None;
 
@@ -2535,7 +2537,24 @@ async fn execute_failover_internal(
         }
     }
 
+    // `testing` stays set until the connection is back: the watchdog would otherwise see a
+    // stopped engine in between and start the old profile a second time.
+    let started = match &winner {
+        Some((profile, _)) => start_instant_internal(app, st, &profile.id, false).await.map(|_| ()),
+        None => Ok(()),
+    };
+    if winner.is_none() || started.is_err() {
+        previous.restore_or_warn(app, st).await;
+    }
     drop(_guard);
+    let status = build_status(app, st).await;
+    rebuild_tray_menu(
+        app,
+        status.instant_running || status.service.running,
+        service_tray_label(&status),
+    );
+    let _ = app.emit("status-changed", &status);
+    started?;
 
     if let Some((profile, latency)) = winner {
         let updated = {
@@ -2545,7 +2564,7 @@ async fn execute_failover_internal(
             s.clone()
         };
         let _ = app.emit("settings-changed", &updated);
-        start_instant_internal(app, st, &profile.id, false).await?;
+        rebuild_tray_menu(app, true, None);
 
         let lat_txt = latency
             .map(|ms| format!(" ({ms} ms)"))
@@ -2560,20 +2579,12 @@ async fn execute_failover_internal(
             "watchdog",
             ui_lang::text("peepDPI — Yedek Profile Geçildi", "peepDPI — Switched to a Backup Profile"),
             ui_lang::text(
-                format!("Bağlantı çalışmadığı için '{}' profiline otomatik geçildi{lat_txt}.", profile.short_label),
-                format!("The connection stopped working, so peepDPI switched to '{}'{lat_txt}.", profile.short_label),
+                format!("Bağlantı çalışmadığı için '{}' profiline otomatik geçildi{lat_txt}.", short_label_in(&profile, false)),
+                format!("The connection stopped working, so peepDPI switched to '{}'{lat_txt}.", short_label_in(&profile, true)),
             ),
         );
         Ok(msg)
     } else {
-        if was_running {
-            if let Some(orig) = current_pid {
-                let _ = start_instant_internal(app, st, &orig, true).await;
-            }
-        }
-        let status = build_status(app, st).await;
-        rebuild_tray_menu(app, status.instant_running || status.service.running, None);
-        let _ = app.emit("status-changed", &status);
         let err = "Hiçbir yedek profil test adresine erişemedi; önceki durum korundu.".to_string();
         st.push_log(app, "error", "Failover", &err);
         Err(err)
@@ -2586,6 +2597,14 @@ async fn run_manual_failover(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     execute_failover_internal(&app, &state, "Manuel tetikleme").await
+}
+
+/// Whether a profile the repair found can also go into the installed Windows service.
+fn service_update_for(engine: engine::EngineKind) -> ServiceUpdate {
+    match engine {
+        engine::EngineKind::Goodbyedpi => ServiceUpdate::Available,
+        engine::EngineKind::Zapret | engine::EngineKind::Zapret2 => ServiceUpdate::Unsupported,
+    }
 }
 
 /// Built-in profiles the Discord repair tries, in order. The zapret ones come last:
@@ -2677,6 +2696,7 @@ async fn run_discord_repair(
             repaired: initial_all_ok,
             applied_profile_id: None,
             applied_profile_name: None,
+            service_update: None,
             actions_taken: Vec::new(),
             endpoints: initial_endpoints,
             recommendation_tr: rec_tr,
@@ -2891,11 +2911,18 @@ async fn run_discord_repair(
         &recommendation_tr,
     );
 
+    let service_update = applied_profile_id
+        .as_deref()
+        .filter(|_| repaired && status.service.installed)
+        .and_then(|id| find_profile_in(id, &[]))
+        .map(|p| service_update_for(p.engine));
+
     Ok(DiscordRepairReport {
         diagnosed_issue,
         repaired,
         applied_profile_id,
         applied_profile_name,
+        service_update,
         actions_taken,
         endpoints: current_endpoints,
         recommendation_tr,
@@ -4087,7 +4114,7 @@ pub fn run() {
                         } else {
                             let profile_id = cur_settings.selected_profile_id.clone();
                             let label = find_profile_in(&profile_id, &cur_settings.custom_profiles)
-                                .map(|p| p.short_label)
+                                .map(|p| short_label_in(&p, ui_lang::is_english(&cur_settings.language)).to_string())
                                 .unwrap_or_else(|| "peepDPI".into());
                             match start_instant_internal(&app_handle, &st, &profile_id, false).await
                             {
@@ -4312,6 +4339,19 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_goodbyedpi_profiles_are_offered_to_the_service() {
+        let offered: Vec<_> = discord_repair_order()
+            .iter()
+            .filter_map(|id| find_profile_in(id, &[]))
+            .map(|p| (p.engine, service_update_for(p.engine)))
+            .collect();
+        assert!(offered.iter().any(|(_, u)| *u == ServiceUpdate::Available));
+        for (engine, update) in offered {
+            assert_eq!(update == ServiceUpdate::Available, engine == engine::EngineKind::Goodbyedpi);
+        }
+    }
 
     #[test]
     fn discord_repair_tries_existing_profiles_and_ends_with_zapret() {

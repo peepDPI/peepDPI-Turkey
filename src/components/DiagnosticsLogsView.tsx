@@ -64,6 +64,8 @@ interface DiagnosticsLogsViewProps {
   onToggleDefenderExclusion: (add: boolean) => Promise<void>;
   onRunEmergencyRecovery: () => Promise<void>;
   onRunDiscordRepair: (autoFix: boolean) => Promise<void>;
+  serviceBusy: boolean;
+  onApplyRepairToService: () => Promise<void>;
   onRefreshQuicStatus: () => void;
   onSetBrowserQuic: (browserId: string, disableQuic: boolean) => Promise<void>;
   onSetAllBrowsersQuic: (disableQuic: boolean) => Promise<void>;
@@ -109,6 +111,8 @@ export function DiagnosticsLogsView({
   onToggleDefenderExclusion,
   onRunEmergencyRecovery,
   onRunDiscordRepair,
+  serviceBusy,
+  onApplyRepairToService,
   onRefreshQuicStatus,
   onSetBrowserQuic,
   onSetAllBrowsersQuic,
@@ -725,6 +729,33 @@ export function DiagnosticsLogsView({
                     ? discordRepairReport.recommendationEn
                     : discordRepairReport.recommendationTr}
                 </div>
+
+                {discordRepairReport.serviceUpdate && (
+                  <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <p className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                      {discordRepairReport.serviceUpdate === "available"
+                        ? tr(
+                            "Windows servisiniz hâlâ eski profiline ayarlı ve bilgisayar açıldığında onunla başlar. Bulunan profili servise de uygulayabilirsiniz.",
+                            "Your Windows service still has its old profile and will start with it when your PC starts. You can put the working profile into the service too."
+                          )
+                        : tr(
+                            "Windows servisiniz hâlâ eski profiline ayarlı. zapret profilleri servis olarak çalışmaz; bilgisayarı yeniden başlattığınızda peepDPI'ı açıp bu profille bağlanın.",
+                            "Your Windows service still has its old profile. zapret profiles can't run as a service, so after restarting your PC, open peepDPI and connect with this profile."
+                          )}
+                    </p>
+                    {discordRepairReport.serviceUpdate === "available" && (
+                      <button
+                        type="button"
+                        onClick={onApplyRepairToService}
+                        disabled={serviceBusy || discordRepairBusy}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        {serviceBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {tr("Servise Uygula", "Apply to Service")}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {discordRepairReport.actionsTaken.length > 0 && (
                   <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 space-y-1">

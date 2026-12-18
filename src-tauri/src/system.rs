@@ -685,6 +685,17 @@ pub async fn probe_url(raw_url: &str, timeout_ms: u64) -> ConnectionProbeResult 
     }
 }
 
+/// The process id in a "name (PID 123)" entry of the diagnostics script.
+fn listed_pid(entry: &str) -> Option<u32> {
+    entry.rsplit_once("(PID ")?.1.strip_suffix(')')?.parse().ok()
+}
+
+/// DPI engines conflict when more than one program runs them. Everything peepDPI started
+/// counts as one: a zapret profile runs its engine and a DNS companion side by side.
+fn engines_conflict(own: usize, others: usize) -> bool {
+    usize::from(own > 0) + others > 1
+}
+
 pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsReport {
     let mut checks = Vec::new();
 
@@ -812,8 +823,11 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
 
     // 4. WinDivert & service conflict check
     let svc = query_service_status();
-    let multi_proc = windivert_processes.len() > 1;
-    checks.push(if multi_proc {
+    let own_engines = windivert_processes
+        .iter()
+        .filter(|p| listed_pid(p).is_some_and(crate::process_guard::is_own_engine))
+        .count();
+    checks.push(if engines_conflict(own_engines, windivert_processes.len() - own_engines) {
         DiagnosticCheck {
             id: "windivert".into(),
             title: "WinDivert & Süreç Çakışması".into(),
@@ -836,6 +850,15 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
                 svc.binary_path.as_deref().unwrap_or("Bilinmiyor"),
                 if svc.windivert_running { "Aktif" } else { "Beklemede" }
             ),
+            action_hint: None,
+        }
+    } else if own_engines > 0 {
+        DiagnosticCheck {
+            id: "windivert".into(),
+            title: "WinDivert & Servis Durumu".into(),
+            status: "ok".into(),
+            summary: "peepDPI bağlı, çakışma yok".into(),
+            detail: format!("Çalışan süreçler: {}.", windivert_processes.join(", ")),
             action_hint: None,
         }
     } else if svc.windivert_running || svc.windivert14_running {
@@ -1765,6 +1788,20 @@ pub async fn detect_isp_and_recommend() -> Result<IspDetectionResult, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_engines_count_as_one_program() {
+        assert_eq!(listed_pid("goodbyedpi (PID 1234)"), Some(1234));
+        assert_eq!(listed_pid("goodbyedpi"), None);
+        assert!(!engines_conflict(0, 0));
+        assert!(!engines_conflict(1, 0));
+        // zapret with its DNS companion
+        assert!(!engines_conflict(2, 0));
+        // only the Windows service
+        assert!(!engines_conflict(0, 1));
+        assert!(engines_conflict(1, 1));
+        assert!(engines_conflict(0, 2));
+    }
 
     #[test]
     fn test_dns_query_packet_encoding_and_validation() {

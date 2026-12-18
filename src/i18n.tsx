@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { translateErrorToEnglish } from "./backendErrors";
+import logTemplates from "./logTemplates.json";
 import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
@@ -475,6 +476,8 @@ export function localizeDiagnostics(
             c.status === "ok"
               ? c.summary.includes("servisi aktif")
                 ? "GoodbyeDPI Windows Service is active"
+                : c.summary.includes("peepDPI bağlı")
+                ? "peepDPI is connected, no conflicts"
                 : "No conflicting WinDivert drivers"
               : c.summary.includes("Birden fazla")
               ? c.summary.replace(
@@ -605,7 +608,40 @@ const LOG_SOURCE_EN: Record<string, string> = {
   "Ağ İzleyici": "Net Monitor",
   Tepsi: "Tray",
   "Anlık Mod": "Instant Mode",
+  "Domain Listesi": "Blacklist",
+  "Ağ Kuralı": "Network Rule",
+  Pencere: "Window",
+  "Uygulama İzleyici": "App Watcher",
+  "Discord Onarım": "Discord Repair",
+  "Discord Ses (RTC)": "Discord Voice (RTC)",
+  "Tarayıcı QUIC": "Browser QUIC",
+  "Tepsi Testi": "Tray Test",
 };
+
+// [pattern, English] for each entry of logTemplates.json, which the backend also uses for
+// bug reports. Every {} stands for one variable part.
+const LOG_TEMPLATES = (logTemplates as [string, string][]).map(
+  ([turkish, english]): [RegExp, string] => [
+    new RegExp(
+      `^${turkish
+        .split("{}")
+        .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("(.+?)")}$`,
+      "s"
+    ),
+    english,
+  ]
+);
+
+function translateListedLog(message: string, lang: ResolvedLang): string | null {
+  for (const [pattern, english] of LOG_TEMPLATES) {
+    const m = message.match(pattern);
+    if (!m) continue;
+    let i = 1;
+    return english.replace(/\{\}/g, () => localizeBackendError(m[i++], lang));
+  }
+  return null;
+}
 
 const EXACT_LOG_EN: Record<string, string> = {
   "Bağlantı durduruldu.": "Connection stopped.",
@@ -697,6 +733,8 @@ export function localizeLogMessage(
   if (lang === "tr") return message;
   const exact = EXACT_LOG_EN[message];
   if (exact) return exact;
+  const listed = translateListedLog(message, lang);
+  if (listed) return listed;
 
   let m: RegExpMatchArray | null;
 
@@ -770,18 +808,6 @@ export function localizeLogMessage(
     return `Connection active — ${m[1]} (PID: ${m[2]})${
       m[3] ? " [Domain List Active]" : ""
     }`;
-  }
-  if ((m = message.match(/^Önceki bağlantı yeniden açılamadı: (.+)$/s))) {
-    return `The previous connection could not be restored: ${localizeBackendError(m[1], lang)}`;
-  }
-  if ((m = message.match(/^'(.+)' profili doğrulandı ve kalıcı olarak aktif edildi\.$/))) {
-    return `The '${m[1]}' profile works and is now your active profile.`;
-  }
-  if ((m = message.match(/^Denenen profiller yanıt vermedi: (.+)$/))) {
-    return `Profiles tried without success: ${m[1]}`;
-  }
-  if ((m = message.match(/^Yedek profile geçildi: (.+)$/))) {
-    return `Switched to backup profile: ${m[1]}`;
   }
   if ((m = message.match(/^Global kısayol etkinleştirildi: (.+)$/))) {
     return `Global hotkey enabled: ${m[1]}`;
@@ -921,13 +947,6 @@ export function localizeLogMessage(
     ))
   ) {
     return `Engine exited unexpectedly — restarting (${m[1]})...`;
-  }
-  if (
-    (m = message.match(
-      /^Sistem uykudan uyandı \((\d+s)\) — WinDivert ve DPI motoru otomatik tazeleniyor\.\.\.$/
-    ))
-  ) {
-    return `System resumed from sleep (${m[1]}) — refreshing WinDivert and DPI engine automatically...`;
   }
   if (
     (m = message.match(

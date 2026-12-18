@@ -559,6 +559,15 @@ pub struct RemoteBlacklistResult {
     pub domains: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ServiceUpdate {
+    /// The profile can be put into the service.
+    Available,
+    /// The profile's engine cannot run as a service (zapret).
+    Unsupported,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscordEndpointCheck {
@@ -577,6 +586,8 @@ pub struct DiscordRepairReport {
     pub repaired: bool,
     pub applied_profile_id: Option<String>,
     pub applied_profile_name: Option<String>,
+    /// Set when the repair found a profile but the installed Windows service still has its old one.
+    pub service_update: Option<ServiceUpdate>,
     pub actions_taken: Vec<String>,
     pub endpoints: Vec<DiscordEndpointCheck>,
     pub recommendation_tr: String,

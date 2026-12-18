@@ -140,6 +140,22 @@ mod imp {
         list
     }
 
+    /// True when this session started the process (an engine or its DNS companion).
+    pub fn is_own_engine(pid: u32) -> bool {
+        let Some(job) = app_job() else {
+            return false;
+        };
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return false;
+            }
+            let own = job.contains(handle);
+            CloseHandle(handle);
+            own
+        }
+    }
+
     pub fn end_leftover_engines(exe_names: &[&str], roots: &[PathBuf]) -> usize {
         // Without the job there is no way to tell our own engines apart, so do nothing.
         let Some(job) = app_job() else {
@@ -174,7 +190,12 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{bind_to_app, end_leftover_engines};
+pub use imp::{bind_to_app, end_leftover_engines, is_own_engine};
+
+#[cfg(not(windows))]
+pub fn is_own_engine(_pid: u32) -> bool {
+    false
+}
 
 #[cfg(not(windows))]
 pub fn bind_to_app(_child: &tokio::process::Child) {}
@@ -226,6 +247,8 @@ mod tests {
             assert_eq!(ended, 1);
             assert!(leftover.try_wait().unwrap().is_some(), "the unbound process should be ended");
             assert!(ours.try_wait().unwrap().is_none(), "the bound process should keep running");
+            assert!(is_own_engine(ours.id().unwrap()));
+            assert!(!is_own_engine(std::process::id()));
             // Other folders never match, even with the same image name.
             assert_eq!(end_leftover_engines(&["peepdpi-guard-test.exe"], &[std::env::temp_dir().join("elsewhere")]), 0);
 

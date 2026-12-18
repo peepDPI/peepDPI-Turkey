@@ -371,6 +371,8 @@ export interface DiscordRepairReport {
   repaired: boolean;
   appliedProfileId: string | null;
   appliedProfileName: string | null;
+  /** Set when the installed Windows service still has its old profile. */
+  serviceUpdate: "available" | "unsupported" | null;
   actionsTaken: string[];
   endpoints: DiscordEndpointCheck[];
   recommendationTr: string;

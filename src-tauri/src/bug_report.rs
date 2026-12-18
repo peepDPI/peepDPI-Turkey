@@ -133,6 +133,14 @@ fn localize_log_source<'a>(source: &'a str, is_en: bool) -> &'a str {
         "Ağ İzleyici" => "Net Monitor",
         "Tepsi" => "Tray",
         "Anlık Mod" => "Instant Mode",
+        "Domain Listesi" => "Blacklist",
+        "Ağ Kuralı" => "Network Rule",
+        "Pencere" => "Window",
+        "Uygulama İzleyici" => "App Watcher",
+        "Discord Onarım" => "Discord Repair",
+        "Discord Ses (RTC)" => "Discord Voice (RTC)",
+        "Tarayıcı QUIC" => "Browser QUIC",
+        "Tepsi Testi" => "Tray Test",
         _ => source,
     }
 }
@@ -249,6 +257,10 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
             return "Application minimized to system tray. Right-click tray icon > Stop & Quit to exit completely.".into()
         }
         _ => {}
+    }
+
+    if let Some(english) = crate::log_text::to_english(message, localize_probe_detail_en) {
+        return english;
     }
 
     // Dynamic message templates
@@ -519,6 +531,8 @@ fn localize_diag_check(check: &DiagnosticCheck, is_en: bool) -> (String, String,
             let summary = if check.status == "ok" {
                 if check.summary.contains("servisi aktif") {
                     "GoodbyeDPI Windows Service is active".into()
+                } else if check.summary.contains("peepDPI bağlı") {
+                    "peepDPI is connected, no conflicts".into()
                 } else {
                     "No conflicting WinDivert drivers".into()
                 }

@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.3";
+export const APP_VERSION = "1.2.4";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,37 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.2.4",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.2.4 — Safer Profile Switching"
+      : "peepDPI v1.2.4 — Daha Güvenli Profil Geçişi",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **Backup profile switching now sticks:** right after switching to a backup profile, the app could sometimes start the old profile again. Now it stays on the working profile it found.",
+          "- **Your connection no longer drops for nothing:** if the blacklist file couldn't be saved, changing profiles or switching to a backup profile could leave you disconnected. Now your current connection stays on when that happens.",
+          "- **Put the repaired profile into the service:** if you use the Windows service, the Discord repair offers to apply the profile it found to the service with one click, so the same profile runs when your PC starts. zapret profiles can't run as a service, so in that case it explains what to do.",
+          "- **False warning removed:** System Check warned about \"Multiple DPI processes active\" while zapret was running. Now it only warns about a real conflict.",
+          "- **English interface completed:** missing translations in the live logs were added, and profile names in the tray menu follow the app language.",
+          "",
+          "Your settings, profiles and blacklist stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Yedek profile geçiş artık kalıcı:** Yedek profile geçildikten hemen sonra uygulama bazen eski profili geri açabiliyordu. Artık bulunan çalışan profilde kalır.",
+          "- **Bağlantınız boşuna kapanmaz:** Site Listesi dosyası yazılamadığında profil değiştirmek ya da yedek profile geçmek bağlantınızı kapalı bırakabiliyordu. Artık böyle bir sorunda mevcut bağlantınız açık kalır.",
+          "- **Onarılan profili servise uygulayın:** Windows servisi kullanıyorsanız Discord onarımı, bulduğu profili tek tıkla servise de uygulamayı önerir. Böylece bilgisayarınız açıldığında da aynı profil çalışır. zapret profilleri servis olarak çalışmadığı için bu durumda ne yapmanız gerektiği açıklanır.",
+          "- **Yanlış uyarı kalktı:** Sistem Kontrolü, zapret çalışırken \"Birden fazla DPI süreci aktif\" uyarısı veriyordu. Artık yalnızca gerçek bir çakışma olduğunda uyarır.",
+          "- **İngilizce arayüz tamamlandı:** Canlı loglardaki eksik çeviriler eklendi, başlıklardaki hatalı \"İ\" harfi düzeltildi ve tepsi menüsündeki profil adları uygulamanın diline uyar.",
+          "",
+          "Ayarlarınız, profilleriniz ve Site Listeniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-18T20:16:51Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.4`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.2.3",
     name: IS_GLOBAL_EDITION
