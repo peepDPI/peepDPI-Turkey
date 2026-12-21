@@ -39,6 +39,8 @@
   ["Denenen profiller yanıt vermedi: {}", "Profiles tried without success: {}"],
   ["Yedek profile geçildi: {}", "Switched to backup profile: {}"],
   ["Çalışan {} Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...", "Running {} Windows Service detected; stopping it for now to prevent conflicts..."],
+  ["{} Windows servisi çalışıyor; açılışta otomatik bağlanma atlandı.", "The {} Windows Service is running; skipped connecting at startup."],
+  ["Servis modu seçili; açılışta otomatik bağlanma atlandı.", "Service mode is selected; skipped connecting at startup."],
   ["{} Windows servisi başlatıldı (otomatik başlangıç aktif).", "{} Windows Service started (automatic startup enabled)."],
   ["{} servisi başlatıldı.", "{} service started."],
   ["{} servisi yeniden başlatıldı.", "{} service started again."],

@@ -1,6 +1,6 @@
 [package]
 name = "peepdpi"
-version = "1.3.0-beta.2"
+version = "1.3.0-beta.3"
 description = "peepDPI — Modern DPI & DNS Atlatma Masaüstü Uygulaması"
 authors = ["Emir Can (1emircanturan)"]
 edition = "2021"

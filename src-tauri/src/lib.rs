@@ -1306,6 +1306,12 @@ async fn install_service(
     Ok(status)
 }
 
+/// Starting Instant Mode stops the service, so connecting at launch (the setting, or the
+/// Windows startup entry's --autoconnect) leaves a running service, or a service-mode user, alone.
+fn should_autoconnect_at_launch(wants: bool, service_running: bool, service_mode: bool) -> bool {
+    wants && !service_running && !service_mode
+}
+
 /// Saves which profile the Windows service runs. A failed save only loses the label.
 fn remember_service_profile(state: &AppState, profile_id: Option<String>) {
     let mut settings = state.settings.lock().unwrap();
@@ -4229,31 +4235,43 @@ pub fn run() {
                 }
             }
 
-            if (cli_autoconnect || saved.auto_connect_on_launch) && admin {
-                let app_handle = app.handle().clone();
-                let profile_id = saved.selected_profile_id.clone();
-                tauri::async_runtime::spawn(async move {
+            let wants_autoconnect = (cli_autoconnect || saved.auto_connect_on_launch) && admin;
+            let service_mode = saved.run_mode == "service";
+            let app_handle = app.handle().clone();
+            let profile_id = saved.selected_profile_id.clone();
+            tauri::async_runtime::spawn(async move {
+                let svc = tokio::task::spawn_blocking(system::query_service_status)
+                    .await
+                    .unwrap_or_default();
+                let Some(st) = app_handle.try_state::<AppState>() else {
+                    return;
+                };
+                if should_autoconnect_at_launch(wants_autoconnect, svc.running, service_mode) {
                     tokio::time::sleep(Duration::from_millis(700)).await;
-                    if let Some(st) = app_handle.try_state::<AppState>() {
-                        let _ = start_instant_internal(&app_handle, &st, &profile_id, false).await;
-                    }
-                });
-            } else {
-                // Sync dynamic tray icon immediately if Windows Service is already running
-                let app_handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let svc = tokio::task::spawn_blocking(system::query_service_status)
-                        .await
-                        .unwrap_or_default();
-                    if svc.running {
-                        rebuild_tray_menu(&app_handle, true, Some(TRAY_SERVICE_LABEL));
-                    } else if admin {
-                        if let Some(st) = app_handle.try_state::<AppState>() {
-                            end_leftover_engines_logged(&app_handle, &st).await;
-                        }
-                    }
-                });
-            }
+                    let _ = start_instant_internal(&app_handle, &st, &profile_id, false).await;
+                    return;
+                }
+                if wants_autoconnect {
+                    st.push_log(
+                        &app_handle,
+                        "info",
+                        "Motor",
+                        if svc.running {
+                            format!(
+                                "{} Windows servisi çalışıyor; açılışta otomatik bağlanma atlandı.",
+                                svc.engine.label()
+                            )
+                        } else {
+                            "Servis modu seçili; açılışta otomatik bağlanma atlandı.".to_string()
+                        },
+                    );
+                }
+                if svc.running {
+                    rebuild_tray_menu(&app_handle, true, Some(TRAY_SERVICE_LABEL));
+                } else if admin {
+                    end_leftover_engines_logged(&app_handle, &st).await;
+                }
+            });
 
             Ok(())
         })
@@ -4392,6 +4410,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_autoconnect_leaves_the_service_alone() {
+        assert!(should_autoconnect_at_launch(true, false, false));
+        assert!(!should_autoconnect_at_launch(true, true, false), "running service");
+        assert!(!should_autoconnect_at_launch(true, false, true), "service mode, service stopped");
+        assert!(!should_autoconnect_at_launch(false, false, false));
+    }
 
     #[test]
     fn discord_repair_tries_existing_profiles_and_ends_with_zapret() {
