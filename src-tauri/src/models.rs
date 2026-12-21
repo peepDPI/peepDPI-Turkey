@@ -277,9 +277,14 @@ pub struct ServiceStatus {
     pub installed: bool,
     pub running: bool,
     pub state_text: String,
+    /// The engine the installed service runs.
+    pub engine: crate::engine::EngineKind,
     pub binary_path: Option<String>,
     pub windivert_running: bool,
     pub windivert14_running: bool,
+    /// Processes of the running services (a zapret service also runs a DNS service).
+    #[serde(skip)]
+    pub process_ids: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -538,6 +543,10 @@ pub struct IspDetectionResult {
     pub recommended_profile_id: String,
     pub recommended_profile_name: String,
     pub backup_profile_id: Option<String>,
+    /// zapret profile to try when no GoodbyeDPI profile works on this ISP.
+    pub zapret_profile_id: Option<String>,
+    /// Whether that zapret profile was confirmed on this ISP.
+    pub zapret_tested: bool,
     pub reason_tr: String,
     pub reason_en: String,
 }
@@ -559,15 +568,6 @@ pub struct RemoteBlacklistResult {
     pub domains: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ServiceUpdate {
-    /// The profile can be put into the service.
-    Available,
-    /// The profile's engine cannot run as a service (zapret).
-    Unsupported,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscordEndpointCheck {
@@ -587,7 +587,7 @@ pub struct DiscordRepairReport {
     pub applied_profile_id: Option<String>,
     pub applied_profile_name: Option<String>,
     /// Set when the repair found a profile but the installed Windows service still has its old one.
-    pub service_update: Option<ServiceUpdate>,
+    pub offer_service_update: bool,
     pub actions_taken: Vec<String>,
     pub endpoints: Vec<DiscordEndpointCheck>,
     pub recommendation_tr: String,

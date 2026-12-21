@@ -159,6 +159,9 @@ export function DashboardView({
   const recommendedProfile = ispResult
     ? localizedProfiles.find((p) => p.id === ispResult.recommendedProfileId)
     : null;
+  const zapretProfile = ispResult?.zapretProfileId
+    ? localizedProfiles.find((p) => p.id === ispResult.zapretProfileId)
+    : null;
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
@@ -914,6 +917,49 @@ export function DashboardView({
                 }
                 disabled={busy || !status?.isAdmin}
                 className="px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {tr("Uygula & Bağlan", "Apply & Connect")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {ispResult && zapretProfile && (
+          <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="text-[11px] font-medium text-zinc-900 dark:text-zinc-200">
+                {tr("zapret Önerisi:", "zapret Suggestion:")}{" "}
+                <span className="font-semibold underline decoration-zinc-400 dark:decoration-zinc-600">
+                  {zapretProfile.name}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                {ispResult.zapretTested
+                  ? tr(
+                      "GoodbyeDPI profilleri bağlantınızı açmazsa bunu deneyin. Bu İSS'de denendi ve çalıştı.",
+                      "If the GoodbyeDPI profiles don't open your connection, try this one. It was tested on this ISP and worked."
+                    )
+                  : tr(
+                      "GoodbyeDPI profilleri bağlantınızı açmazsa bunu deneyin. Bu İSS'de henüz denenmedi.",
+                      "If the GoodbyeDPI profiles don't open your connection, try this one. It hasn't been tested on this ISP yet."
+                    )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onSelectProfile(zapretProfile.id)}
+                disabled={busy}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                {tr("Profili Seç", "Select Profile")}
+              </button>
+              <button
+                type="button"
+                onClick={() => onApplyAndConnect(zapretProfile.id)}
+                disabled={busy || !status?.isAdmin}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 {tr("Uygula & Bağlan", "Apply & Connect")}
               </button>

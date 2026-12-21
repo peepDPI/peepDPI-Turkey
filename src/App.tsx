@@ -833,7 +833,7 @@ export default function App() {
     setBusy(true);
     try {
       setStatus(await api.installService(profileId));
-      setDiscordRepairReport((prev) => prev && { ...prev, serviceUpdate: null });
+      setDiscordRepairReport((prev) => prev && { ...prev, offerServiceUpdate: false });
       showToast(
         "success",
         tr(

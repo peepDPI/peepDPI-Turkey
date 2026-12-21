@@ -47,7 +47,8 @@ impl EngineKind {
     }
 
     /// Resource folder of a zapret engine; GoodbyeDPI uses the per-architecture folder.
-    fn resource_folder(self) -> Option<&'static str> {
+    /// The folder of a zapret engine's files, under the app's resources.
+    pub fn resource_folder(self) -> Option<&'static str> {
         match self {
             EngineKind::Goodbyedpi => None,
             EngineKind::Zapret => Some("zapret"),
@@ -152,6 +153,19 @@ pub fn profile_args(
         }
         EngineKind::Zapret | EngineKind::Zapret2 => expand_zapret_args(&profile.base_args, blacklist_path),
     }
+}
+
+/// Makes the `@file` references of zapret arguments point into `root`, for the Windows
+/// service, whose working folder is not zapret's own.
+pub fn absolute_file_args(args: &[String], root: &Path) -> Vec<String> {
+    args.iter()
+        .map(|arg| match arg.split_once("=@") {
+            Some((key, file)) if Path::new(file).is_relative() => {
+                format!("{key}=@{}", root.join(file.replace('/', "\\")).display())
+            }
+            _ => arg.clone(),
+        })
+        .collect()
 }
 
 pub fn command_preview(kind: EngineKind, args: &[String]) -> String {
@@ -510,6 +524,26 @@ mod tests {
         assert_eq!(
             expand_zapret_args(&base, Some(list)),
             args(&["--filter-tcp=443", r"--hostlist=C:\Users\A B\peepDPI\blacklist.txt", "--dpi-desync=fake"])
+        );
+    }
+
+    #[test]
+    fn service_args_point_into_the_service_folder() {
+        let root = Path::new(r"C:\ProgramData\peepDPI\zapret2");
+        let given = args(&[
+            "--wf-raw-part=@filters/windivert_part.stun.txt",
+            "--lua-init=@lua/zapret-lib.lua",
+            r"--hostlist=C:\ProgramData\peepDPI\blacklist.txt",
+            r"--wf-raw=@C:\own\filter.txt",
+        ]);
+        assert_eq!(
+            absolute_file_args(&given, root),
+            args(&[
+                r"--wf-raw-part=@C:\ProgramData\peepDPI\zapret2\filters\windivert_part.stun.txt",
+                r"--lua-init=@C:\ProgramData\peepDPI\zapret2\lua\zapret-lib.lua",
+                r"--hostlist=C:\ProgramData\peepDPI\blacklist.txt",
+                r"--wf-raw=@C:\own\filter.txt",
+            ])
         );
     }
 

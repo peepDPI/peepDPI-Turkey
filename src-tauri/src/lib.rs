@@ -22,11 +22,11 @@ use models::{
     DefenderExclusionStatus, DiagnosticsReport, DiscordRepairReport, DiscordVoiceReport,
     DnsBenchmarkEntry, DnsPreset, DohStatus, EmergencyRecoveryReport, GithubRelease,
     IspDetectionResult, LogEntry, NetworkAdapterInfo, NetworkProfileRule, Profile,
-    ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult, ServiceUpdate,
+    ProfileTestResult, RecoveryStepResult, RemoteBlacklistResult,
     SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
 };
 use profiles::{
-    blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
+    blacklist_file_path, default_profile_id, find_profile_in,
     get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain,
     save_settings, short_label_in, sync_blacklist_file, validate_custom_args,
 };
@@ -381,6 +381,9 @@ struct PreviousConnection {
     /// Profile that was running in Instant Mode.
     profile_id: Option<String>,
     service_running: bool,
+    /// Engine processes the running service has (a zapret service runs two).
+    service_processes: usize,
+    service_engine: engine::EngineKind,
 }
 
 impl PreviousConnection {
@@ -389,11 +392,15 @@ impl PreviousConnection {
             let g = state.process.lock().await;
             g.child.as_ref().and(g.active_profile_id.clone())
         };
-        let service_running = tokio::task::spawn_blocking(system::query_service_status)
+        let service = tokio::task::spawn_blocking(system::query_service_status)
             .await
-            .unwrap_or_default()
-            .running;
-        Self { profile_id, service_running }
+            .unwrap_or_default();
+        Self {
+            profile_id,
+            service_running: service.running,
+            service_processes: if service.running { service.process_ids.len().max(1) } else { 0 },
+            service_engine: service.engine,
+        }
     }
 
     /// Brings the connection back to how it was, replacing whatever runs now.
@@ -408,7 +415,7 @@ impl PreviousConnection {
         {
             return Ok(());
         }
-        engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
+        engine::prepare_driver(&state.last_engine, self.service_engine).await;
         tokio::task::spawn_blocking(|| {
             system::start_existing_service()?;
             system::wait_until_service_runs(Duration::from_secs(5))
@@ -417,7 +424,7 @@ impl PreviousConnection {
         })
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
-        state.push_log(app, "success", "Servis", "GoodbyeDPI servisi yeniden başlatıldı.");
+        state.push_log(app, "success", "Servis", format!("{} servisi yeniden başlatıldı.", self.service_engine.label()));
         Ok(())
     }
 
@@ -520,7 +527,10 @@ async fn start_instant_internal(
             app,
             "warn",
             "Servis",
-            "Çalışan GoodbyeDPI Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...",
+            format!(
+                "Çalışan {} Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...",
+                svc_status.engine.label()
+            ),
         );
         let _ = tokio::task::spawn_blocking(system::stop_existing_service).await;
         tokio::time::sleep(Duration::from_millis(350)).await;
@@ -1242,45 +1252,36 @@ async fn install_service(
     let pid = profile_id.unwrap_or_else(|| settings.selected_profile_id.clone());
     let profile = find_profile_in(&pid, &settings.custom_profiles)
         .ok_or("Seçilen profil bulunamadı.")?;
-    if profile.engine != engine::EngineKind::Goodbyedpi {
-        let msg = format!(
-            "{} profilleri şimdilik yalnızca Anlık Mod'da çalışır. Windows servisi için bir GoodbyeDPI profili seçin.",
-            profile.engine.label()
-        );
-        state.push_log(&app, "warn", "Servis", &msg);
-        return Err(msg);
-    }
-    let src_dir = system::resolve_binary_dir(&app, state.arch)
-        .ok_or("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.")?;
-
     let bl_path = sync_blacklist_file(
         settings.blacklist_enabled,
         &settings.blacklist_domains,
         true,
     )?;
-
-    // Stop instant mode before installing Windows service
-    let _ = stop_instant_internal(&app, &state, true).await;
-    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
-
-    let args = build_profile_args(
+    let launch = engine::build_launch(
+        &app,
+        state.arch,
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
         bl_path.as_deref(),
-    );
+    )
+    .inspect_err(|msg| state.push_log(&app, "error", "Servis", msg))?;
+
+    // Stop instant mode before installing Windows service
+    let _ = stop_instant_internal(&app, &state, true).await;
+    engine::prepare_driver(&state.last_engine, launch.kind).await;
 
     let arch = state.arch;
     let profile_name = profile.short_label.clone();
     let notes = tokio::task::spawn_blocking(move || {
         let _ = system::stop_existing_service();
-        let staged_dir = system::stage_service_binaries(&src_dir, arch);
-        let exe_path = staged_dir.join("goodbyedpi.exe");
-        system::install_and_start_service(&exe_path, &args, &profile_name)
+        let plan = service_plan(launch, arch, profile_name)?;
+        system::install_and_start_service(&plan)
     })
     .await
-    .map_err(|e| format!("Görev hatası: {e}"))??;
+    .map_err(|e| format!("Görev hatası: {e}"))?
+    .inspect_err(|msg| state.push_log(&app, "error", "Servis", msg))?;
 
     for note in notes {
         state.push_log(&app, "success", "Servis", note);
@@ -1292,13 +1293,48 @@ async fn install_service(
     Ok(status)
 }
 
+/// Copies the engine of a launch to where the Windows service runs it from, and describes
+/// the service. A zapret profile gets a second service for its DNS companion.
+fn service_plan(
+    launch: engine::EngineLaunch,
+    arch: &str,
+    profile_name: String,
+) -> Result<system::ServicePlan, String> {
+    let Some(folder) = launch.kind.resource_folder() else {
+        let dir = system::stage_service_binaries(&launch.work_dir, arch);
+        return Ok(system::ServicePlan {
+            engine: launch.kind,
+            exe_path: dir.join(launch.kind.exe_name()),
+            args: launch.args,
+            dns: None,
+            profile_name,
+        });
+    };
+    let dns_dir = launch.dns_companion.as_ref().map(|c| c.work_dir.as_path());
+    let root = system::stage_zapret_service(&launch.work_dir, folder, dns_dir)?;
+    let bin = root.join("x86_64");
+    Ok(system::ServicePlan {
+        engine: launch.kind,
+        exe_path: bin.join(launch.kind.exe_name()),
+        args: engine::absolute_file_args(&launch.args, &root),
+        dns: launch
+            .dns_companion
+            .map(|c| (bin.join(engine::EngineKind::Goodbyedpi.exe_name()), c.args)),
+        profile_name,
+    })
+}
+
 #[tauri::command]
 async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
     if !state.is_admin {
         return Err("Servisi başlatmak için Yönetici yetkisi gereklidir.".into());
     }
     let _ = stop_instant_internal(&app, &state, true).await;
-    engine::prepare_driver(&state.last_engine, engine::EngineKind::Goodbyedpi).await;
+    let service_engine = tokio::task::spawn_blocking(system::query_service_status)
+        .await
+        .unwrap_or_default()
+        .engine;
+    engine::prepare_driver(&state.last_engine, service_engine).await;
     let msg = tokio::task::spawn_blocking(system::start_existing_service)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
@@ -1487,7 +1523,10 @@ async fn run_auto_profile_test(
             &app,
             "warn",
             "Otomatik Test",
-            "Test doğruluğu için aktif GoodbyeDPI servisi geçici olarak durduruluyor...",
+            format!(
+                "Test doğruluğu için aktif {} servisi geçici olarak durduruluyor...",
+                previous.service_engine.label()
+            ),
         );
         let _ = tokio::task::spawn_blocking(system::stop_existing_service).await;
         tokio::time::sleep(Duration::from_millis(450)).await;
@@ -2599,14 +2638,6 @@ async fn run_manual_failover(
     execute_failover_internal(&app, &state, "Manuel tetikleme").await
 }
 
-/// Whether a profile the repair found can also go into the installed Windows service.
-fn service_update_for(engine: engine::EngineKind) -> ServiceUpdate {
-    match engine {
-        engine::EngineKind::Goodbyedpi => ServiceUpdate::Available,
-        engine::EngineKind::Zapret | engine::EngineKind::Zapret2 => ServiceUpdate::Unsupported,
-    }
-}
-
 /// Built-in profiles the Discord repair tries, in order. The zapret ones come last:
 /// they are experimental, but get past blocks that GoodbyeDPI cannot.
 fn discord_repair_order() -> &'static [&'static str] {
@@ -2696,7 +2727,7 @@ async fn run_discord_repair(
             repaired: initial_all_ok,
             applied_profile_id: None,
             applied_profile_name: None,
-            service_update: None,
+            offer_service_update: false,
             actions_taken: Vec::new(),
             endpoints: initial_endpoints,
             recommendation_tr: rec_tr,
@@ -2736,14 +2767,14 @@ async fn run_discord_repair(
     // The service only conflicts when Instant Mode runs next to it.
     if previous.service_running && previous.profile_id.is_some() {
         let _ = tokio::task::spawn_blocking(system::stop_existing_service).await;
-        actions_taken.push("Çakışan arka plan GoodbyeDPI Windows servisi durduruldu.".into());
+        actions_taken.push("Çakışan arka plan Windows servisi durduruldu.".into());
     }
     let mut cleaned_duplicates = false;
     // A zapret profile legitimately runs two processes: the engine and its DNS companion.
     let expected_processes = {
         let g = state.process.lock().await;
         let own = usize::from(g.child.is_some()) + usize::from(g.dns_companion.is_some());
-        (own + usize::from(previous.service_running)).max(1)
+        (own + previous.service_processes).max(1)
     };
     if diag
         .as_ref()
@@ -2911,18 +2942,14 @@ async fn run_discord_repair(
         &recommendation_tr,
     );
 
-    let service_update = applied_profile_id
-        .as_deref()
-        .filter(|_| repaired && status.service.installed)
-        .and_then(|id| find_profile_in(id, &[]))
-        .map(|p| service_update_for(p.engine));
+    let offer_service_update = repaired && applied_profile_id.is_some() && status.service.installed;
 
     Ok(DiscordRepairReport {
         diagnosed_issue,
         repaired,
         applied_profile_id,
         applied_profile_name,
-        service_update,
+        offer_service_update,
         actions_taken,
         endpoints: current_endpoints,
         recommendation_tr,
@@ -4339,19 +4366,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_goodbyedpi_profiles_are_offered_to_the_service() {
-        let offered: Vec<_> = discord_repair_order()
-            .iter()
-            .filter_map(|id| find_profile_in(id, &[]))
-            .map(|p| (p.engine, service_update_for(p.engine)))
-            .collect();
-        assert!(offered.iter().any(|(_, u)| *u == ServiceUpdate::Available));
-        for (engine, update) in offered {
-            assert_eq!(update == ServiceUpdate::Available, engine == engine::EngineKind::Goodbyedpi);
-        }
-    }
 
     #[test]
     fn discord_repair_tries_existing_profiles_and_ends_with_zapret() {

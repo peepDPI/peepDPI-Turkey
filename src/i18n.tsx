@@ -475,7 +475,7 @@ export function localizeDiagnostics(
           const summary =
             c.status === "ok"
               ? c.summary.includes("servisi aktif")
-                ? "GoodbyeDPI Windows Service is active"
+                ? c.summary.replace(" Windows servisi aktif", " Windows Service is active")
                 : c.summary.includes("peepDPI bağlı")
                 ? "peepDPI is connected, no conflicts"
                 : "No conflicting WinDivert drivers"
@@ -651,8 +651,6 @@ const EXACT_LOG_EN: Record<string, string> = {
     "DNS redirection (goodbyedpi.exe) exited unexpectedly. Restart the connection if sites do not open.",
   "Anlık modu başlatmak için Yönetici yetkisi gereklidir.":
     "Administrator privileges are required to start Instant Mode.",
-  "Çalışan GoodbyeDPI Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...":
-    "Running GoodbyeDPI Windows Service detected; stopping temporarily to prevent conflicts...",
   "Global kısayol kapatıldı.": "Global hotkey disabled.",
   "Uygulama ayarları kaydedildi.": "Application settings saved.",
   "Test masaüstü bildirimi Windows bildirim merkezine gönderildi.":
@@ -663,21 +661,14 @@ const EXACT_LOG_EN: Record<string, string> = {
   "Özel profil silindi.": "Custom profile deleted.",
   "Windows servisi kurmak için Yönetici yetkisi gereklidir.":
     "Administrator privileges are required to install the Windows Service.",
-  "GoodbyeDPI Windows servisi başlatıldı (otomatik başlangıç aktif).":
-    "GoodbyeDPI Windows Service started (automatic startup enabled).",
-  "GoodbyeDPI servisi başlatıldı.": "GoodbyeDPI service started.",
-  "GoodbyeDPI servisi yeniden başlatıldı.": "GoodbyeDPI service started again.",
-  "GoodbyeDPI servisi durduruldu.": "GoodbyeDPI service stopped.",
   "Windows DNS önbelleği temizlendi (ipconfig /flushdns).":
     "Windows DNS cache flushed (ipconfig /flushdns).",
-  "Çakışan arka plan GoodbyeDPI Windows servisi durduruldu.":
-    "Stopped the conflicting GoodbyeDPI Windows service.",
+  "Çakışan arka plan Windows servisi durduruldu.":
+    "Stopped the conflicting Windows service running in the background.",
   "Birden fazla çalışan/takılı kalmış DPI motoru süreçleri temizlendi.":
     "Ended extra or stuck DPI engine processes.",
   "Windows servisi durduruldu; peepDPI şimdi bu profille Anlık Mod'da çalışıyor.":
     "The Windows service was stopped; peepDPI now runs this profile in Instant Mode.",
-  "GoodbyeDPI servisi zaten durdurulmuş.":
-    "GoodbyeDPI service is already stopped.",
   "Windows başlangıcında tepside otomatik başlatma (UAC'siz) etkinleştirildi.":
     "Automatic tray startup at Windows logon (UAC-free) enabled.",
   "Windows başlangıcında otomatik başlatma kapatıldı.":
@@ -778,13 +769,6 @@ export function localizeLogMessage(
   }
   if ((m = message.match(/^(zapret2?) yalnızca 64-bit Windows'ta çalışır; bu sistem (\S+)\.$/))) {
     return `${m[1]} only runs on 64-bit Windows; this system is ${m[2]}.`;
-  }
-  if (
-    (m = message.match(
-      /^(zapret2?) profilleri şimdilik yalnızca Anlık Mod'da çalışır\. Windows servisi için bir GoodbyeDPI profili seçin\.$/
-    ))
-  ) {
-    return `${m[1]} profiles run in Instant Mode only for now. Choose a GoodbyeDPI profile for the Windows service.`;
   }
   if ((m = message.match(/^DNS yönlendirmesi GoodbyeDPI ile etkin \((.+)\)\.$/))) {
     return `DNS redirection active through GoodbyeDPI (${m[1]}).`;

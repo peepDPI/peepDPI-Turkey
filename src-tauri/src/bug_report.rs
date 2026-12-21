@@ -181,9 +181,6 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
         "Anlık modu başlatmak için Yönetici yetkisi gereklidir." => {
             return "Administrator privileges are required to start Instant Mode.".into()
         }
-        "Çalışan GoodbyeDPI Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor..." => {
-            return "Running GoodbyeDPI Windows Service detected; stopping temporarily to prevent conflicts...".into()
-        }
         "Global kısayol kapatıldı." => return "Global hotkey disabled.".into(),
         "Uygulama ayarları kaydedildi." => return "Application settings saved.".into(),
         "Test masaüstü bildirimi Windows bildirim merkezine gönderildi." => {
@@ -196,26 +193,11 @@ fn localize_log_message(message: &str, is_en: bool) -> String {
         "Windows servisi kurmak için Yönetici yetkisi gereklidir." => {
             return "Administrator privileges are required to install the Windows Service.".into()
         }
-        "GoodbyeDPI Windows servisi başlatıldı (otomatik başlangıç aktif)." => {
-            return "GoodbyeDPI Windows Service started (automatic startup enabled).".into()
-        }
-        "GoodbyeDPI servisi başlatıldı." => return "GoodbyeDPI service started.".into(),
-        "GoodbyeDPI servisi yeniden başlatıldı." => {
-            return "GoodbyeDPI service started again.".into()
-        }
-        "GoodbyeDPI servisi durduruldu." => return "GoodbyeDPI service stopped.".into(),
-        "GoodbyeDPI servisi zaten durdurulmuş." => {
-            return "GoodbyeDPI service is already stopped.".into()
-        }
         "Windows başlangıcında tepside otomatik başlatma (UAC'siz) etkinleştirildi." => {
             return "Automatic tray startup at Windows logon (UAC-free) enabled.".into()
         }
         "Windows başlangıcında otomatik başlatma kapatıldı." => {
             return "Automatic startup at Windows logon disabled.".into()
-        }
-        "Test doğruluğu için aktif GoodbyeDPI servisi geçici olarak durduruluyor..." => {
-            return "Stopping active GoodbyeDPI service temporarily for benchmark accuracy..."
-                .into()
         }
         "Otomatik profil testi tamamlandı." => return "Auto profile benchmark completed.".into(),
         "Test iptal ediliyor, mevcut adımın bitmesi bekleniyor..." => {
@@ -530,7 +512,7 @@ fn localize_diag_check(check: &DiagnosticCheck, is_en: bool) -> (String, String,
         "windivert" | "service" => {
             let summary = if check.status == "ok" {
                 if check.summary.contains("servisi aktif") {
-                    "GoodbyeDPI Windows Service is active".into()
+                    check.summary.replace(" Windows servisi aktif", " Windows Service is active")
                 } else if check.summary.contains("peepDPI bağlı") {
                     "peepDPI is connected, no conflicts".into()
                 } else {
@@ -1079,7 +1061,7 @@ pub fn generate_suggestion(
                     profile_label, mode_label
                 ),
                 "service" => format!(
-                    "GoodbyeDPI Windows Service state: {}. Issue occurred while installing, starting, or cleaning the service.",
+                    "Windows Service state: {}. Issue occurred while installing, starting, or cleaning the service.",
                     svc_state
                 ),
                 "dns" => format!(
@@ -1102,7 +1084,7 @@ pub fn generate_suggestion(
                     profile_label, mode_label
                 ),
                 "service" => format!(
-                    "GoodbyeDPI Windows servisi durumu: {}. Servis kurulumu, başlatma veya temizleme sırasında sorun oluştu.",
+                    "Windows servisi durumu: {}. Servis kurulumu, başlatma veya temizleme sırasında sorun oluştu.",
                     svc_state
                 ),
                 "dns" => format!(
@@ -1491,9 +1473,11 @@ mod tests {
                 installed: false,
                 running: false,
                 state_text: "Kurulu Değil".into(),
+                engine: Default::default(),
                 binary_path: None,
                 windivert_running: false,
                 windivert14_running: false,
+                process_ids: Vec::new(),
             },
             binary_dir: None,
             binaries_ok: true,

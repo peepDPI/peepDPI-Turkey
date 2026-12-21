@@ -3,6 +3,7 @@ use crate::models::{
     DnsBenchmarkEntry, DohProviderInfo, DohServerEntry, DohStatus, IspDetectionResult,
     NetworkAdapterInfo, ServiceStatus,
 };
+use crate::engine::EngineKind;
 use chrono::Local;
 use std::fs;
 use std::net::Ipv4Addr;
@@ -191,6 +192,61 @@ pub fn stage_service_binaries(src_dir: &Path, arch: &str) -> PathBuf {
     }
 }
 
+/// Copies `src` to `dst` unless `dst` already has the same bytes.
+fn copy_if_changed(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if fs::read(dst).ok() == Some(fs::read(src)?) {
+        return Ok(());
+    }
+    fs::copy(src, dst).map(|_| ())
+}
+
+fn copy_dir_files(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let path = entry?.path();
+        if path.is_file() {
+            copy_if_changed(&path, &dst.join(path.file_name().unwrap_or_default()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies a zapret engine and the files it reads into ProgramData for the Windows service,
+/// with a copy of `goodbyedpi.exe` beside it for the DNS service. Both then load zapret's
+/// WinDivert build, so the order the services start in at boot does not matter.
+/// Returns the copied zapret folder (it holds `x86_64/`, `filters/` and maybe `lua/`).
+pub fn stage_zapret_service(
+    zapret_root: &Path,
+    folder: &str,
+    goodbyedpi_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let prog_data = std::env::var("PROGRAMDATA").unwrap_or_else(|_| "C:\\ProgramData".into());
+    let dest = PathBuf::from(prog_data).join("peepDPI").join(folder);
+    let copy = || -> std::io::Result<()> {
+        for sub in ["x86_64", "filters", "lua"] {
+            let src = zapret_root.join(sub);
+            if src.is_dir() {
+                copy_dir_files(&src, &dest.join(sub))?;
+            }
+        }
+        if let Some(dir) = goodbyedpi_dir {
+            copy_if_changed(&dir.join("goodbyedpi.exe"), &dest.join("x86_64").join("goodbyedpi.exe"))?;
+        }
+        Ok(())
+    };
+    copy().map_err(|e| format!("Servis dosyaları kopyalanamadı ({}): {e}", dest.display()))?;
+    Ok(dest)
+}
+
+/// Windows services peepDPI installs. A GoodbyeDPI profile runs in `GOODBYEDPI_SERVICE`. A
+/// zapret profile runs its engine in `ZAPRET_SERVICE` and, when DNS is redirected, a
+/// GoodbyeDPI DNS companion in `DNS_SERVICE`, which depends on the engine's service.
+pub const GOODBYEDPI_SERVICE: &str = "GoodbyeDPI";
+pub const ZAPRET_SERVICE: &str = "peepDPI-zapret";
+pub const DNS_SERVICE: &str = "peepDPI-DNS";
+/// In stopping order: a service stops only after the ones depending on it.
+const PEEPDPI_SERVICES: [&str; 3] = [DNS_SERVICE, ZAPRET_SERVICE, GOODBYEDPI_SERVICE];
+
 const SERVICE_RUNNING_TEXT: &str = "Çalışıyor";
 
 fn parse_sc_state(stdout: &str) -> (bool, bool, String) {
@@ -218,148 +274,223 @@ fn parse_sc_state(stdout: &str) -> (bool, bool, String) {
     (false, false, "Bilinmiyor".into())
 }
 
-fn query_single_service_running(name: &str) -> (bool, bool, String) {
-    match hidden_command("sc.exe").args(["query", name]).output() {
-        Ok(out) => {
-            let text = String::from_utf8_lossy(&out.stdout).to_string();
-            if !out.status.success() {
-                (false, false, "Kurulu Değil".into())
-            } else {
-                parse_sc_state(&text)
-            }
+/// The process id `sc queryex` reports; 0 (a stopped service) counts as none.
+fn parse_sc_pid(stdout: &str) -> Option<u32> {
+    stdout
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            key.trim().eq_ignore_ascii_case("PID").then(|| value.trim().parse().ok())?
+        })
+        .filter(|&pid| pid != 0)
+}
+
+#[derive(Clone)]
+struct ServiceQuery {
+    installed: bool,
+    running: bool,
+    state_text: String,
+    pid: Option<u32>,
+}
+
+fn query_service(name: &str) -> ServiceQuery {
+    let not = |text: &str| ServiceQuery { installed: false, running: false, state_text: text.into(), pid: None };
+    match hidden_command("sc.exe").args(["queryex", name]).output() {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let (installed, running, state_text) = parse_sc_state(&text);
+            ServiceQuery { installed, running, state_text, pid: parse_sc_pid(&text) }
         }
-        Err(_) => (false, false, "Sorgulanamadı".into()),
+        Ok(_) => not("Kurulu Değil"),
+        Err(_) => not("Sorgulanamadı"),
+    }
+}
+
+fn query_single_service_running(name: &str) -> (bool, bool, String) {
+    let q = query_service(name);
+    (q.installed, q.running, q.state_text)
+}
+
+fn service_binary_path(name: &str) -> Option<String> {
+    let out = hidden_command("sc.exe").args(["qc", name]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    text.lines()
+        .find(|l| l.to_uppercase().contains("BINARY_PATH_NAME"))
+        .and_then(|l| l.split_once(':'))
+        .map(|(_, rhs)| rhs.trim().to_string())
+}
+
+/// The service that carries the connection: GoodbyeDPI's, or else zapret's.
+fn main_service() -> (&'static str, ServiceQuery) {
+    let goodbyedpi = query_service(GOODBYEDPI_SERVICE);
+    if !goodbyedpi.installed {
+        let zapret = query_service(ZAPRET_SERVICE);
+        if zapret.installed {
+            return (ZAPRET_SERVICE, zapret);
+        }
+    }
+    (GOODBYEDPI_SERVICE, goodbyedpi)
+}
+
+fn service_engine(name: &str, binary_path: Option<&str>) -> EngineKind {
+    if name == GOODBYEDPI_SERVICE {
+        EngineKind::Goodbyedpi
+    } else if binary_path.is_some_and(|p| p.to_lowercase().contains(EngineKind::Zapret2.exe_name())) {
+        EngineKind::Zapret2
+    } else {
+        EngineKind::Zapret
     }
 }
 
 pub fn query_service_status() -> ServiceStatus {
-    let (installed, running, state_text) = query_single_service_running("GoodbyeDPI");
+    let (name, main) = main_service();
     let (_, windivert_running, _) = query_single_service_running("WinDivert");
     let (_, windivert14_running, _) = query_single_service_running("WinDivert14");
 
-    let binary_path = if installed {
-        hidden_command("sc.exe")
-            .args(["qc", "GoodbyeDPI"])
-            .output()
-            .ok()
-            .and_then(|out| {
-                let text = String::from_utf8_lossy(&out.stdout).to_string();
-                text.lines()
-                    .find(|l| l.to_uppercase().contains("BINARY_PATH_NAME"))
-                    .and_then(|l| l.split_once(':'))
-                    .map(|(_, rhs)| rhs.trim().to_string())
-            })
-    } else {
-        None
-    };
+    let binary_path = if main.installed { service_binary_path(name) } else { None };
+    let dns = (name == ZAPRET_SERVICE).then(|| query_service(DNS_SERVICE));
+    let process_ids = [main.pid, dns.and_then(|d| d.pid)].into_iter().flatten().collect();
 
     ServiceStatus {
-        installed,
-        running,
-        state_text,
+        installed: main.installed,
+        running: main.running,
+        state_text: main.state_text,
+        engine: service_engine(name, binary_path.as_deref()),
         binary_path,
         windivert_running,
         windivert14_running,
+        process_ids,
     }
 }
 
-pub fn install_and_start_service(
-    exe_path: &Path,
-    args: &[String],
-    profile_name: &str,
-) -> Result<Vec<String>, String> {
-    let mut notes = Vec::new();
+/// What to install as the Windows service.
+pub struct ServicePlan {
+    pub engine: EngineKind,
+    pub exe_path: PathBuf,
+    pub args: Vec<String>,
+    /// The DNS companion of a zapret profile: its exe and arguments.
+    pub dns: Option<(PathBuf, Vec<String>)>,
+    pub profile_name: String,
+}
 
-    // Stop & remove existing GoodbyeDPI service cleanly
-    let _ = hidden_command("sc.exe")
-        .args(["stop", "GoodbyeDPI"])
-        .output();
-    let _ = hidden_command("sc.exe")
-        .args(["delete", "GoodbyeDPI"])
-        .output();
-    std::thread::sleep(Duration::from_millis(450));
+fn bin_path(exe_path: &Path, args: &[String]) -> String {
+    let mut line = format!("\"{}\"", exe_path.display());
+    for a in args {
+        line.push(' ');
+        if a.contains(' ') {
+            line.push_str(&format!("\"{a}\""));
+        } else {
+            line.push_str(a);
+        }
+    }
+    line
+}
 
-    let formatted_args: Vec<String> = args
-        .iter()
-        .map(|a| {
-            if a.contains(' ') {
-                format!("\"{a}\"")
-            } else {
-                a.clone()
-            }
-        })
-        .collect();
+fn sc_failure(out: &std::process::Output) -> String {
+    let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    format!("{msg} {err}").trim().to_string()
+}
 
-    let bin_path = if formatted_args.is_empty() {
-        format!("\"{}\"", exe_path.display())
-    } else {
-        format!("\"{}\" {}", exe_path.display(), formatted_args.join(" "))
-    };
-
-    let create_out = hidden_command("sc.exe")
-        .arg("create")
-        .arg("GoodbyeDPI")
-        .arg("binPath=")
-        .arg(&bin_path)
-        .arg("start=")
-        .arg("auto")
-        .output()
-        .map_err(|e| format!("sc create çalıştırılamadı: {e}"))?;
-
-    if !create_out.status.success() {
-        let msg = String::from_utf8_lossy(&create_out.stdout).trim().to_string();
-        let err = String::from_utf8_lossy(&create_out.stderr).trim().to_string();
+fn create_service(name: &str, bin_path: &str, depends_on: Option<&str>, description: &str) -> Result<(), String> {
+    let mut cmd = hidden_command("sc.exe");
+    cmd.args(["create", name, "binPath=", bin_path, "start=", "auto"]);
+    if let Some(dep) = depends_on {
+        cmd.args(["depend=", dep]);
+    }
+    let out = cmd.output().map_err(|e| format!("sc create çalıştırılamadı: {e}"))?;
+    if !out.status.success() {
         return Err(format!(
-            "Hizmet oluşturulamadı (Yönetici yetkisi gerekir): {} {}",
-            msg, err
+            "Hizmet oluşturulamadı (Yönetici yetkisi gerekir): {}",
+            sc_failure(&out)
         ));
     }
-    notes.push(format!("Windows servisi oluşturuldu: {}", bin_path));
+    let _ = hidden_command("sc.exe").args(["description", name, description]).output();
+    Ok(())
+}
 
-    let desc = format!(
-        "peepDPI — Turkiye icin DPI/DNS atlatma servisi ({})",
-        profile_name.replace('"', "")
-    );
-    let _ = hidden_command("sc.exe")
-        .args(["description", "GoodbyeDPI", &desc])
-        .output();
+fn delete_peepdpi_services() {
+    for svc in PEEPDPI_SERVICES {
+        let _ = hidden_command("sc.exe").args(["delete", svc]).output();
+    }
+}
+
+pub fn install_and_start_service(plan: &ServicePlan) -> Result<Vec<String>, String> {
+    let mut notes = Vec::new();
+
+    // Only one connection service is installed at a time.
+    let _ = stop_existing_service();
+    delete_peepdpi_services();
+    std::thread::sleep(Duration::from_millis(450));
+
+    let profile = plan.profile_name.replace('"', "");
+    let main_name = if plan.engine == EngineKind::Goodbyedpi { GOODBYEDPI_SERVICE } else { ZAPRET_SERVICE };
+    let main_bin = bin_path(&plan.exe_path, &plan.args);
+    create_service(
+        main_name,
+        &main_bin,
+        None,
+        &format!("peepDPI — Turkiye icin DPI/DNS atlatma servisi ({profile})"),
+    )?;
+    notes.push(format!("Windows servisi oluşturuldu: {main_bin}"));
+
+    let mut start_name = main_name;
+    if let Some((dns_exe, dns_args)) = &plan.dns {
+        let dns_bin = bin_path(dns_exe, dns_args);
+        if let Err(e) = create_service(
+            DNS_SERVICE,
+            &dns_bin,
+            Some(main_name),
+            &format!("peepDPI — DNS yonlendirme servisi ({profile})"),
+        ) {
+            delete_peepdpi_services();
+            return Err(e);
+        }
+        notes.push(format!("DNS servisi oluşturuldu: {dns_bin}"));
+        // Starting the DNS service starts the engine's service first.
+        start_name = DNS_SERVICE;
+    }
 
     let start_out = hidden_command("sc.exe")
-        .args(["start", "GoodbyeDPI"])
+        .args(["start", start_name])
         .output()
         .map_err(|e| format!("sc start çalıştırılamadı: {e}"))?;
-
     if !start_out.status.success() {
-        let msg = String::from_utf8_lossy(&start_out.stdout).trim().to_string();
-        let err = String::from_utf8_lossy(&start_out.stderr).trim().to_string();
-        return Err(format!("Hizmet başlatılamadı: {} {}", msg, err));
+        return Err(format!("Hizmet başlatılamadı: {}", sc_failure(&start_out)));
     }
-    notes.push("GoodbyeDPI Windows servisi başlatıldı (otomatik başlangıç aktif).".into());
+    notes.push(format!(
+        "{} Windows servisi başlatıldı (otomatik başlangıç aktif).",
+        plan.engine.label()
+    ));
 
     Ok(notes)
 }
 
 pub fn start_existing_service() -> Result<String, String> {
+    let (name, _) = main_service();
+    let engine = service_engine(name, service_binary_path(name).as_deref());
+    // Starting the DNS service also starts the zapret service it depends on.
+    let target = if name == ZAPRET_SERVICE && query_service(DNS_SERVICE).installed { DNS_SERVICE } else { name };
     let out = hidden_command("sc.exe")
-        .args(["start", "GoodbyeDPI"])
+        .args(["start", target])
         .output()
         .map_err(|e| format!("sc start çalıştırılamadı: {e}"))?;
 
     if out.status.success() {
-        Ok("GoodbyeDPI servisi başlatıldı.".into())
+        Ok(format!("{} servisi başlatıldı.", engine.label()))
     } else {
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Err(format!("Servis başlatılamadı: {text}"))
     }
 }
 
-/// Waits until the GoodbyeDPI service reports that it is running, or the time is up.
+/// Waits until the connection service reports that it is running, or the time is up.
 pub fn wait_until_service_runs(limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
     loop {
         // A service that is still starting also counts as "running" in the status query.
-        let (_, running, state_text) = query_single_service_running("GoodbyeDPI");
-        if running && state_text == SERVICE_RUNNING_TEXT {
+        let (_, main) = main_service();
+        if main.running && main.state_text == SERVICE_RUNNING_TEXT {
             return true;
         }
         if Instant::now() >= deadline {
@@ -369,22 +500,40 @@ pub fn wait_until_service_runs(limit: Duration) -> bool {
     }
 }
 
-pub fn stop_existing_service() -> Result<String, String> {
+/// Stops a service and waits until it has stopped, so a service it depends on can stop next.
+fn stop_and_wait(name: &str) -> Result<bool, String> {
     let out = hidden_command("sc.exe")
-        .args(["stop", "GoodbyeDPI"])
+        .args(["stop", name])
         .output()
         .map_err(|e| format!("sc stop çalıştırılamadı: {e}"))?;
-
-    if out.status.success() {
-        Ok("GoodbyeDPI servisi durduruldu.".into())
-    } else {
+    if !out.status.success() {
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if text.contains("1062") {
-            Ok("GoodbyeDPI servisi zaten durdurulmuş.".into())
+        // 1062: not running, 1060: not installed.
+        return if text.contains("1062") || text.contains("1060") {
+            Ok(false)
         } else {
             Err(format!("Servis durdurulamadı: {text}"))
-        }
+        };
     }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while query_service(name).running && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    Ok(true)
+}
+
+pub fn stop_existing_service() -> Result<String, String> {
+    let (name, _) = main_service();
+    let label = service_engine(name, service_binary_path(name).as_deref()).label();
+    let mut stopped = false;
+    for svc in PEEPDPI_SERVICES {
+        stopped |= stop_and_wait(svc)?;
+    }
+    Ok(if stopped {
+        format!("{label} servisi durduruldu.")
+    } else {
+        format!("{label} servisi zaten durdurulmuş.")
+    })
 }
 
 /// Stops the WinDivert driver service so the next engine loads its own driver build.
@@ -397,12 +546,9 @@ pub fn stop_windivert_driver() {
 
 pub fn remove_all_services() -> Result<Vec<String>, String> {
     let mut results = Vec::new();
-    for svc in ["GoodbyeDPI", "WinDivert", "WinDivert14"] {
-        let stop = hidden_command("sc.exe").args(["stop", svc]).output();
-        if let Ok(o) = stop {
-            if o.status.success() {
-                results.push(format!("{svc} servisi durduruldu."));
-            }
+    for svc in PEEPDPI_SERVICES.into_iter().chain(["WinDivert", "WinDivert14"]) {
+        if let Ok(true) = stop_and_wait(svc) {
+            results.push(format!("{svc} servisi durduruldu."));
         }
         let del = hidden_command("sc.exe").args(["delete", svc]).output();
         if let Ok(o) = del {
@@ -411,7 +557,10 @@ pub fn remove_all_services() -> Result<Vec<String>, String> {
             } else {
                 let txt = String::from_utf8_lossy(&o.stdout);
                 if txt.contains("1060") {
-                    results.push(format!("{svc} servisi zaten kurulu değil."));
+                    // The zapret services are only listed when they were installed.
+                    if !matches!(svc, ZAPRET_SERVICE | DNS_SERVICE) {
+                        results.push(format!("{svc} servisi zaten kurulu değil."));
+                    }
                 } else if txt.contains("5") || txt.to_uppercase().contains("ACCESS") {
                     return Err(format!(
                         "{svc} kaldırılamadı: Yönetici yetkisi gerekli."
@@ -690,10 +839,11 @@ fn listed_pid(entry: &str) -> Option<u32> {
     entry.rsplit_once("(PID ")?.1.strip_suffix(')')?.parse().ok()
 }
 
-/// DPI engines conflict when more than one program runs them. Everything peepDPI started
-/// counts as one: a zapret profile runs its engine and a DNS companion side by side.
-fn engines_conflict(own: usize, others: usize) -> bool {
-    usize::from(own > 0) + others > 1
+/// DPI engines conflict when more than one program runs them. What Instant Mode started
+/// counts as one, and so does the Windows service: a zapret profile runs its engine and a
+/// DNS companion side by side.
+fn engines_conflict(own: usize, service: usize, others: usize) -> bool {
+    usize::from(own > 0) + usize::from(service > 0) + others > 1
 }
 
 pub fn run_diagnostics(app: &AppHandle, admin: bool, arch: &str) -> DiagnosticsReport {
@@ -827,7 +977,12 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
         .iter()
         .filter(|p| listed_pid(p).is_some_and(crate::process_guard::is_own_engine))
         .count();
-    checks.push(if engines_conflict(own_engines, windivert_processes.len() - own_engines) {
+    let service_engines = windivert_processes
+        .iter()
+        .filter(|p| listed_pid(p).is_some_and(|pid| svc.process_ids.contains(&pid)))
+        .count();
+    let others = windivert_processes.len().saturating_sub(own_engines + service_engines);
+    checks.push(if engines_conflict(own_engines, service_engines, others) {
         DiagnosticCheck {
             id: "windivert".into(),
             title: "WinDivert & Süreç Çakışması".into(),
@@ -844,7 +999,7 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
             id: "windivert".into(),
             title: "WinDivert & Servis Durumu".into(),
             status: "ok".into(),
-            summary: "GoodbyeDPI Windows servisi aktif".into(),
+            summary: format!("{} Windows servisi aktif", svc.engine.label()),
             detail: format!(
                 "Servis yolu: {}. WinDivert sürücüsü: {}.",
                 svc.binary_path.as_deref().unwrap_or("Bilinmiyor"),
@@ -1522,6 +1677,18 @@ pub async fn run_dns_benchmark() -> Vec<DnsBenchmarkEntry> {
     results
 }
 
+/// The zapret profile to try when no GoodbyeDPI profile gets through on an ISP, and whether
+/// it was confirmed there. So far zapret was only field-tested on a Türk Telekom line,
+/// where fakes with an automatic TTL got through; other ISPs get the same profile, marked
+/// untested, until there is data for them. Automatic TTL also avoids the fixed TTL that
+/// slows some sites on Superonline.
+fn zapret_suggestion(matched_key: &str) -> (&'static str, bool) {
+    match matched_key {
+        "turktelekom" => ("zapret_autottl", true),
+        _ => ("zapret_autottl", false),
+    }
+}
+
 /// Pure classifier mapping ISP / Organization strings to the optimal recommended profile.
 pub fn classify_isp_recommendation(
     isp: &str,
@@ -1568,6 +1735,7 @@ pub fn classify_isp_recommendation(
                 )
             };
 
+        let (zapret_id, zapret_tested) = zapret_suggestion(matched_key);
         return IspDetectionResult {
             isp: isp.to_string(),
             org: org.to_string(),
@@ -1578,6 +1746,8 @@ pub fn classify_isp_recommendation(
             recommended_profile_id: rec_id.into(),
             recommended_profile_name: rec_name.into(),
             backup_profile_id: backup.map(str::to_string),
+            zapret_profile_id: Some(zapret_id.into()),
+            zapret_tested: zapret_tested,
             reason_tr: reason_tr.into(),
             reason_en: reason_en.into(),
         };
@@ -1664,6 +1834,7 @@ pub fn classify_isp_recommendation(
             )
         };
 
+    let (zapret_id, zapret_tested) = zapret_suggestion(matched_key);
     IspDetectionResult {
         isp: isp.to_string(),
         org: org.to_string(),
@@ -1674,6 +1845,8 @@ pub fn classify_isp_recommendation(
         recommended_profile_id: rec_id.into(),
         recommended_profile_name: rec_name.into(),
         backup_profile_id: backup.map(str::to_string),
+        zapret_profile_id: Some(zapret_id.into()),
+        zapret_tested: zapret_tested,
         reason_tr: reason_tr.into(),
         reason_en: reason_en.into(),
     }
@@ -1793,14 +1966,34 @@ mod tests {
     fn own_engines_count_as_one_program() {
         assert_eq!(listed_pid("goodbyedpi (PID 1234)"), Some(1234));
         assert_eq!(listed_pid("goodbyedpi"), None);
-        assert!(!engines_conflict(0, 0));
-        assert!(!engines_conflict(1, 0));
-        // zapret with its DNS companion
-        assert!(!engines_conflict(2, 0));
-        // only the Windows service
-        assert!(!engines_conflict(0, 1));
-        assert!(engines_conflict(1, 1));
-        assert!(engines_conflict(0, 2));
+        assert!(!engines_conflict(0, 0, 0));
+        assert!(!engines_conflict(1, 0, 0));
+        // zapret with its DNS companion, in Instant Mode or as the Windows service
+        assert!(!engines_conflict(2, 0, 0));
+        assert!(!engines_conflict(0, 2, 0));
+        assert!(!engines_conflict(0, 1, 0));
+        // Instant Mode next to the service, or next to another program
+        assert!(engines_conflict(1, 1, 0));
+        assert!(engines_conflict(1, 0, 1));
+        assert!(engines_conflict(0, 2, 1));
+        assert!(engines_conflict(0, 0, 2));
+    }
+
+    #[test]
+    fn reads_the_service_process_id() {
+        let running = "SERVICE_NAME: peepDPI-zapret\r\n        STATE              : 4  RUNNING\r\n        PID                : 4321\r\n        FLAGS              :\r\n";
+        assert_eq!(parse_sc_pid(running), Some(4321));
+        assert_eq!(parse_sc_pid("        PID                : 0\r\n"), None);
+        assert_eq!(parse_sc_pid("[SC] OpenService FAILED 1060:"), None);
+        assert_eq!(service_engine(GOODBYEDPI_SERVICE, None), EngineKind::Goodbyedpi);
+        assert_eq!(
+            service_engine(ZAPRET_SERVICE, Some(r#""C:\ProgramData\peepDPI\zapret2\x86_64\winws2.exe" --wf-l3=ipv4"#)),
+            EngineKind::Zapret2
+        );
+        assert_eq!(
+            service_engine(ZAPRET_SERVICE, Some(r#""C:\ProgramData\peepDPI\zapret\x86_64\winws.exe""#)),
+            EngineKind::Zapret
+        );
     }
 
     #[test]
@@ -1838,6 +2031,17 @@ mod tests {
         );
         assert_eq!(tt.matched_key, "turktelekom");
         assert_eq!(tt.recommended_profile_id, "turkey_default");
+        assert_eq!(tt.zapret_profile_id.as_deref(), Some("zapret_autottl"));
+        assert!(tt.zapret_tested);
+        assert!(!so.zapret_tested);
+    }
+
+    #[test]
+    fn isp_zapret_suggestions_name_existing_profiles() {
+        let zapret: Vec<String> = crate::engine::zapret_profiles().into_iter().map(|p| p.id).collect();
+        for key in ["superonline", "turktelekom", "turknet", "other", "global", "cis_isp"] {
+            assert!(zapret.contains(&zapret_suggestion(key).0.to_string()), "{key}");
+        }
     }
 
     #[test]

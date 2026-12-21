@@ -116,6 +116,7 @@ export interface ServiceStatus {
   installed: boolean;
   running: boolean;
   stateText: string;
+  engine: "goodbyedpi" | "zapret" | "zapret2";
   binaryPath: string | null;
   windivertRunning: boolean;
   windivert14Running: boolean;
@@ -340,6 +341,8 @@ export interface IspDetectionResult {
   recommendedProfileId: string;
   recommendedProfileName: string;
   backupProfileId: string | null;
+  zapretProfileId: string | null;
+  zapretTested: boolean;
   reasonTr: string;
   reasonEn: string;
 }
@@ -372,7 +375,7 @@ export interface DiscordRepairReport {
   appliedProfileId: string | null;
   appliedProfileName: string | null;
   /** Set when the installed Windows service still has its old profile. */
-  serviceUpdate: "available" | "unsupported" | null;
+  offerServiceUpdate: boolean;
   actionsTaken: string[];
   endpoints: DiscordEndpointCheck[];
   recommendationTr: string;

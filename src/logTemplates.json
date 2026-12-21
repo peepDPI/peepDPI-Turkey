@@ -37,5 +37,13 @@
   ["Önceki bağlantı yeniden açılamadı: {}", "The previous connection could not be restored: {}"],
   ["'{}' profili doğrulandı ve kalıcı olarak aktif edildi.", "The '{}' profile works and is now your active profile."],
   ["Denenen profiller yanıt vermedi: {}", "Profiles tried without success: {}"],
-  ["Yedek profile geçildi: {}", "Switched to backup profile: {}"]
+  ["Yedek profile geçildi: {}", "Switched to backup profile: {}"],
+  ["Çalışan {} Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...", "Running {} Windows Service detected; stopping it for now to prevent conflicts..."],
+  ["{} Windows servisi başlatıldı (otomatik başlangıç aktif).", "{} Windows Service started (automatic startup enabled)."],
+  ["{} servisi başlatıldı.", "{} service started."],
+  ["{} servisi yeniden başlatıldı.", "{} service started again."],
+  ["{} servisi zaten durdurulmuş.", "{} service is already stopped."],
+  ["Test doğruluğu için aktif {} servisi geçici olarak durduruluyor...", "Stopping the active {} service for now so the test is accurate..."],
+  ["DNS servisi oluşturuldu: {}", "DNS service created: {}"],
+  ["Servis dosyaları kopyalanamadı ({}): {}", "Could not copy the service files ({}): {}"]
 ]
