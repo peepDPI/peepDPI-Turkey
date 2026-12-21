@@ -1478,6 +1478,7 @@ mod tests {
                 windivert_running: false,
                 windivert14_running: false,
                 process_ids: Vec::new(),
+                profile_id: None,
             },
             binary_dir: None,
             binaries_ok: true,

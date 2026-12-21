@@ -285,11 +285,18 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     let watchdog_restarts = proc_guard.watchdog_restarts;
     drop(proc_guard);
 
-    let (service, autostart_enabled) = tokio::task::spawn_blocking(|| {
+    let (mut service, autostart_enabled) = tokio::task::spawn_blocking(|| {
         (system::query_service_status(), system::is_autostart_enabled())
     })
     .await
     .unwrap_or_default();
+    if service.installed {
+        let settings = state.settings.lock().unwrap();
+        service.profile_id = settings
+            .service_profile_id
+            .clone()
+            .filter(|id| find_profile_in(id, &settings.custom_profiles).is_some_and(|p| p.engine == service.engine));
+    }
 
     let bin_dir = system::resolve_binary_dir(app, state.arch);
     let binaries_ok = bin_dir.is_some();
@@ -755,6 +762,8 @@ async fn update_settings(
     }
 
     let prev = state.settings.lock().unwrap().clone();
+    // The window's copy of the settings may predate the last service install.
+    settings.service_profile_id = prev.service_profile_id.clone();
     let hotkey_changed = prev.hotkey_enabled != settings.hotkey_enabled
         || prev.hotkey_shortcut != settings.hotkey_shortcut;
     let network_rules_changed = prev.network_rules_enabled != settings.network_rules_enabled
@@ -1039,7 +1048,9 @@ async fn import_settings_json(
     json_text: String,
 ) -> Result<AppSettings, String> {
     let existing_bounds = state.settings.lock().unwrap().window_bounds.clone();
-    let imported = parse_and_sanitize_settings_backup(&json_text, existing_bounds)?;
+    let mut imported = parse_and_sanitize_settings_backup(&json_text, existing_bounds)?;
+    // Describes this computer's service, not the one the backup came from.
+    imported.service_profile_id = state.settings.lock().unwrap().service_profile_id.clone();
 
     save_settings(&imported)?;
     *state.settings.lock().unwrap() = imported.clone();
@@ -1077,6 +1088,7 @@ async fn reset_settings_to_default(
     let mut defaults = AppSettings::default();
     defaults.onboarding_completed = true;
     defaults.window_bounds = existing_bounds;
+    defaults.service_profile_id = state.settings.lock().unwrap().service_profile_id.clone();
 
     save_settings(&defaults)?;
     *state.settings.lock().unwrap() = defaults.clone();
@@ -1286,11 +1298,21 @@ async fn install_service(
     for note in notes {
         state.push_log(&app, "success", "Servis", note);
     }
+    remember_service_profile(&state, Some(profile.id.clone()));
 
     let status = build_status(&app, &state).await;
     rebuild_tray_menu(&app, status.service.running, Some(TRAY_SERVICE_LABEL));
     let _ = app.emit("status-changed", &status);
     Ok(status)
+}
+
+/// Saves which profile the Windows service runs. A failed save only loses the label.
+fn remember_service_profile(state: &AppState, profile_id: Option<String>) {
+    let mut settings = state.settings.lock().unwrap();
+    if settings.service_profile_id != profile_id {
+        settings.service_profile_id = profile_id;
+        let _ = save_settings(&settings);
+    }
 }
 
 /// Copies the engine of a launch to where the Windows service runs it from, and describes
@@ -1372,6 +1394,7 @@ async fn remove_service(app: AppHandle, state: State<'_, AppState>) -> Result<Ap
     for note in notes {
         state.push_log(&app, "info", "Servis", note);
     }
+    remember_service_profile(&state, None);
     let status = build_status(&app, &state).await;
     rebuild_tray_menu(&app, false, None);
     let _ = app.emit("status-changed", &status);
@@ -1911,16 +1934,19 @@ async fn emergency_network_recovery(
 
     // 2. Remove Services & WinDivert drivers
     match tokio::task::spawn_blocking(system::remove_all_services).await {
-        Ok(Ok(notes)) => steps.push(RecoveryStepResult {
-            id: "services".into(),
-            title: "Servis & WinDivert Sürücüleri".into(),
-            ok: true,
-            detail: if notes.is_empty() {
-                "Servis ve WinDivert kayıtları temiz.".into()
-            } else {
-                notes.join(" ")
-            },
-        }),
+        Ok(Ok(notes)) => {
+            remember_service_profile(&state, None);
+            steps.push(RecoveryStepResult {
+                id: "services".into(),
+                title: "Servis & WinDivert Sürücüleri".into(),
+                ok: true,
+                detail: if notes.is_empty() {
+                    "Servis ve WinDivert kayıtları temiz.".into()
+                } else {
+                    notes.join(" ")
+                },
+            })
+        }
         Ok(Err(e)) => steps.push(RecoveryStepResult {
             id: "services".into(),
             title: "Servis & WinDivert Sürücüleri".into(),

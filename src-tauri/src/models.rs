@@ -202,6 +202,9 @@ pub struct AppSettings {
     pub blacklist_last_synced_at: Option<i64>,
     #[serde(default = "default_true")]
     pub health_monitor_enabled: bool,
+    /// Profile peepDPI last installed as the Windows service. Only the backend sets it.
+    #[serde(default)]
+    pub service_profile_id: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -257,6 +260,7 @@ impl Default for AppSettings {
             blacklist_auto_sync_hours: 0,
             blacklist_last_synced_at: None,
             health_monitor_enabled: true,
+            service_profile_id: None,
         }
     }
 }
@@ -285,6 +289,8 @@ pub struct ServiceStatus {
     /// Processes of the running services (a zapret service also runs a DNS service).
     #[serde(skip)]
     pub process_ids: Vec<u32>,
+    /// Profile peepDPI last put into the installed service, when it still matches it.
+    pub profile_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

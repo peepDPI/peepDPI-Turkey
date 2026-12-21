@@ -360,6 +360,7 @@ pub fn query_service_status() -> ServiceStatus {
         windivert_running,
         windivert14_running,
         process_ids,
+        profile_id: None,
     }
 }
 
@@ -406,8 +407,16 @@ fn create_service(name: &str, bin_path: &str, depends_on: Option<&str>, descript
         ));
     }
     let _ = hidden_command("sc.exe").args(["description", name, description]).output();
+    // Windows starts the service again when its engine exits unexpectedly. Stopping it
+    // through peepDPI or the Services console does not count as a failure.
+    let _ = hidden_command("sc.exe")
+        .args(["failure", name, "reset=", "86400", "actions=", SERVICE_RESTART_ACTIONS])
+        .output();
     Ok(())
 }
+
+/// Restart after 5 s, then 10 s, then every 30 s; the count resets after a day.
+const SERVICE_RESTART_ACTIONS: &str = "restart/5000/restart/10000/restart/30000";
 
 fn delete_peepdpi_services() {
     for svc in PEEPDPI_SERVICES {
@@ -1977,6 +1986,25 @@ mod tests {
         assert!(engines_conflict(1, 0, 1));
         assert!(engines_conflict(0, 2, 1));
         assert!(engines_conflict(0, 0, 2));
+    }
+
+    #[test]
+    fn restart_actions_are_well_formed() {
+        // sc.exe wants action/delay pairs separated by slashes.
+        let parts: Vec<&str> = SERVICE_RESTART_ACTIONS.split('/').collect();
+        assert_eq!(parts.len() % 2, 0);
+        for pair in parts.chunks(2) {
+            assert_eq!(pair[0], "restart");
+            assert!(pair[1].parse::<u32>().is_ok_and(|ms| ms >= 5000));
+        }
+    }
+
+    #[test]
+    fn settings_without_a_service_profile_still_load() {
+        let mut json = serde_json::to_value(crate::models::AppSettings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("serviceProfileId");
+        let settings: crate::models::AppSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.service_profile_id, None);
     }
 
     #[test]

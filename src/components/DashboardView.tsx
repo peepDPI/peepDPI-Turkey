@@ -130,6 +130,11 @@ export function DashboardView({
   const isServiceMode = settings.runMode === "service";
   const isInstantRunning = Boolean(status?.instantRunning);
   const isServiceRunning = Boolean(status?.service.running);
+  const serviceProfile = status?.service.installed
+    ? localizedProfiles.find((p) => p.id === status.service.profileId)
+    : undefined;
+  const serviceEngineLabel =
+    status?.service.engine === "zapret2" ? "zapret2" : status?.service.engine === "zapret" ? "zapret" : "GoodbyeDPI";
   const isActive = isServiceMode ? isServiceRunning : isInstantRunning;
   const anyActive = isInstantRunning || isServiceRunning;
 
@@ -385,6 +390,14 @@ export function DashboardView({
           {/* Service Action Bar */}
           {isServiceMode && (
             <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+              {status?.service.installed && (
+                <p className="basis-full text-center text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {tr("Serviste kurulu profil:", "Profile in the service:")}{" "}
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-200">
+                    {serviceProfile?.name ?? serviceEngineLabel}
+                  </span>
+                </p>
+              )}
               <button
                 onClick={onInstallService}
                 disabled={busy}

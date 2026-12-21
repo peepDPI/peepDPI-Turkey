@@ -102,6 +102,8 @@ export interface AppSettings {
   blacklistAutoSyncHours: number;
   blacklistLastSyncedAt: number | null;
   healthMonitorEnabled: boolean;
+  /** Set by the backend when it installs the Windows service. */
+  serviceProfileId?: string | null;
 }
 
 export interface LogEntry {
@@ -120,6 +122,7 @@ export interface ServiceStatus {
   binaryPath: string | null;
   windivertRunning: boolean;
   windivert14Running: boolean;
+  profileId: string | null;
 }
 
 export interface AppStatus {
