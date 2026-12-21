@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.2.4";
+export const APP_VERSION = "1.3.0";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,43 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.3.0",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.3.0 — zapret as a Windows Service"
+      : "peepDPI v1.3.0 — zapret Windows Servisi",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **zapret now runs as a Windows service:** you can install zapret and zapret2 profiles as a Windows service too. A second service (\"peepDPI-DNS\") is installed next to it for DNS redirection.",
+          "- **A crashed service restarts on its own:** if the service's engine closes unexpectedly, Windows starts it again within a few seconds. It is not restarted when you stop the service yourself.",
+          "- **The service's profile is shown on the main screen:** in service mode, the \"Profile in the service\" line shows which profile the service runs.",
+          "- **Your service is no longer stopped at startup:** with \"Auto-Connect on Application Launch\" or \"Auto-Start in System Tray at Windows Sign-In\" turned on, peepDPI stopped a running service and started Instant Mode when it opened. Now your service keeps running.",
+          "- **zapret suggestion for your ISP:** the \"Profile Suggestion for Your ISP\" card also shows a zapret profile to try if the GoodbyeDPI profiles don't open your connection, and tells you whether it was tested on your ISP.",
+          "- **Discord repair knows the zapret service:** the repair leaves a working zapret service alone. Even when the profile it finds is a zapret one, you can put it into the service with \"Apply to Service\".",
+          "- **Uninstalling leaves nothing behind:** when you uninstall peepDPI, the Windows services it installed, its WinDivert driver entry and its files in the ProgramData folder are removed too. A GoodbyeDPI service or driver entry that belongs to another program is left alone.",
+          "- **If you installed a service before:** reinstall it once with \"Reinstall With Selected Profile\" so it restarts on its own and shows its profile name.",
+          "",
+          "Your settings, profiles, blacklist and installed service stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **zapret artık Windows servisi olarak çalışır:** zapret ve zapret2 profillerini de Windows servisi olarak kurabilirsiniz. DNS yönlendirmesi için yanına ikinci bir servis (\"peepDPI-DNS\") kurulur.",
+          "- **Çöken servis kendiliğinden yeniden başlar:** Servisin motoru beklenmedik şekilde kapanırsa Windows onu birkaç saniye içinde yeniden başlatır. Servisi kendiniz durdurduğunuzda yeniden başlatılmaz.",
+          "- **Serviste kurulu profil ana ekranda görünür:** Servis modunda \"Serviste kurulu profil\" satırı, servisin hangi profille çalıştığını gösterir.",
+          "- **Servisiniz açılışta durdurulmaz:** \"Uygulama Açılışında Otomatik Bağlan\" veya \"Windows Açılınca Tepside Otomatik Başlat\" açıkken peepDPI açılırken çalışan servisi durdurup Anlık Mod'u başlatıyordu. Artık servisiniz çalışmaya devam eder.",
+          "- **İnternet sağlayıcınıza göre zapret önerisi:** \"İnternet Sağlayıcınıza Göre Profil Önerisi\" kartı, GoodbyeDPI profilleri bağlantınızı açmazsa denenecek zapret profilini de gösterir ve bu profilin sağlayıcınızda denenip denenmediğini belirtir.",
+          "- **Discord onarımı zapret servisini tanır:** Onarım, sorunsuz çalışan bir zapret servisine dokunmaz. Bulduğu profil zapret olsa bile \"Servise Uygula\" ile servise uygulayabilirsiniz.",
+          "- **Kaldırma iz bırakmaz:** peepDPI'ı kaldırdığınızda kurduğu Windows servisleri, WinDivert sürücü kaydı ve ProgramData klasöründeki dosyaları da silinir. Başka bir programa ait GoodbyeDPI servisine veya sürücü kaydına dokunulmaz.",
+          "- **Önceden servis kurduysanız:** Yeniden başlama ve profil adının görünmesi için servisi bir kez \"Seçili Profille Yeniden Kur\" düğmesiyle yeniden kurun.",
+          "",
+          "Ayarlarınız, profilleriniz, Site Listeniz ve kurulu servisiniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-21T22:30:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.3.0`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.2.4",
     name: IS_GLOBAL_EDITION

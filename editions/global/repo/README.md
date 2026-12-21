@@ -33,12 +33,12 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 
 ## Download & Install
 
-1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.2.4_x64-setup.exe`**.
+1. Go to the **[latest release](https://github.com/peepDPI/peepDPI-Global/releases/latest)** and download **`peepDPI-Global_1.3.0_x64-setup.exe`**.
 2. Run it and follow the setup wizard.
 3. Open **peepDPI Global** and click **Yes** when Windows asks for administrator permission. peepDPI needs this to work with your network connection.
 4. The 3-step welcome wizard checks your system and helps you pick a profile. Or just click **Connect**.
 
-**Prefer not to install?** Download **`peepDPI-Global_1.2.4_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
+**Prefer not to install?** Download **`peepDPI-Global_1.3.0_x64_portable.zip`**, extract it to any folder and run `peepdpi.exe` as administrator.
 
 > Only download peepDPI from this GitHub page or [peepdpi.com/en](https://peepdpi.com/en). Copies from other sites may be modified.
 
@@ -48,7 +48,7 @@ Some internet providers block or slow down websites and apps such as Discord, Ro
 Each release includes a `SHA256SUMS.txt` file. Open PowerShell in your Downloads folder and run:
 
 ```powershell
-Get-FileHash .\peepDPI-Global_1.2.4_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI-Global_1.3.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The code it prints should match the line for that file in `SHA256SUMS.txt`.
@@ -65,7 +65,7 @@ The code it prints should match the line for that file in `SHA256SUMS.txt`.
 
 **Find what works on your connection**
 - **7 ready-made profiles** for providers around the world, plus your own custom profiles.
-- **Experimental zapret profiles**: 4 profiles that run on the zapret and zapret2 engines next to GoodbyeDPI, with Discord voice chat support. Instant Mode only for now.
+- **Experimental zapret profiles**: 4 profiles that run on the zapret and zapret2 engines next to GoodbyeDPI, with Discord voice chat support. Use them in Instant Mode or as a Windows service.
 - **Auto Benchmark** tries each profile against the sites you choose and recommends the fastest one that works.
 - **Detect My ISP** suggests a good starting profile. It only runs when you click it, and your IP address is never stored.
 
@@ -77,6 +77,7 @@ The code it prints should match the line for that file in `SHA256SUMS.txt`.
 - **Blacklist mode** applies peepDPI only to the sites you choose, such as Discord or Roblox, so banking and local services are left alone. Ready-made lists are included, and you can import your own.
 
 **It works in the background**
+- **Windows service**: install the profile you chose as a service; it runs when your PC starts, without opening peepDPI, and restarts on its own if it closes.
 - **Network rules** switch profiles, or turn peepDPI off, automatically depending on which Wi-Fi or network you're on.
 - **App rules** start peepDPI when you open apps like Discord, and pause it while games with anti-cheat (such as VALORANT or FACEIT) are running.
 - **Automatic recovery**: if the connection drops, peepDPI restarts itself, switches to a backup profile, and reconnects after sleep or a network change.
