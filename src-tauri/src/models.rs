@@ -205,6 +205,9 @@ pub struct AppSettings {
     /// Profile peepDPI last installed as the Windows service. Only the backend sets it.
     #[serde(default)]
     pub service_profile_id: Option<String>,
+    /// `engine::settings_key` the Windows service was installed with. Kept by the backend.
+    #[serde(default)]
+    pub service_settings_key: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -261,6 +264,7 @@ impl Default for AppSettings {
             blacklist_last_synced_at: None,
             health_monitor_enabled: true,
             service_profile_id: None,
+            service_settings_key: None,
         }
     }
 }
@@ -309,6 +313,9 @@ pub struct AppStatus {
     pub testing: bool,
     pub autostart_enabled: bool,
     pub watchdog_restarts: u32,
+    /// The connection still runs with older settings (DNS, site list or profile arguments).
+    #[serde(default)]
+    pub settings_pending: bool,
     pub hotkey_registered: bool,
     pub hotkey_shortcut: String,
     pub hotkey_error: Option<String>,

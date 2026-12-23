@@ -59,6 +59,8 @@ export const api = {
   startService: () => invoke<AppStatus>("start_service"),
   stopService: () => invoke<AppStatus>("stop_service"),
   removeService: () => invoke<AppStatus>("remove_service"),
+  applySettingsToConnection: () =>
+    invoke<AppStatus>("apply_settings_to_connection"),
   setAutostartEnabled: (enabled: boolean) =>
     invoke<AppStatus>("set_autostart_enabled", { enabled }),
 

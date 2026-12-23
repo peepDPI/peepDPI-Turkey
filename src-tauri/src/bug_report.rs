@@ -1485,6 +1485,7 @@ mod tests {
             testing: false,
             autostart_enabled: false,
             watchdog_restarts: 0,
+            settings_pending: false,
             hotkey_registered: false,
             hotkey_shortcut: "Ctrl+Alt+P".into(),
             hotkey_error: None,

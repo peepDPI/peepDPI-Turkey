@@ -62,7 +62,9 @@ export function MiniWidgetView({
   const pausedProc = status?.pausedByProcess ?? null;
   const networkName = status?.currentNetworkName ?? null;
   const currentProfileId =
-    status?.activeProfileId || settings.selectedProfileId;
+    status?.activeProfileId ||
+    (isServiceMode && status?.service.running && status.service.profileId) ||
+    settings.selectedProfileId;
 
   useEffect(() => {
     if (!status?.instantRunning || !status.startedAt) return;

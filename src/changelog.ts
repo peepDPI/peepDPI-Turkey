@@ -1,6 +1,6 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.3.0";
+export const APP_VERSION = "1.3.1";
 export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
 export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
   ? "peepDPI/peepDPI-Global"
@@ -10,6 +10,41 @@ export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 // Newest first. When adding a release, insert its entry at the top of this list.
 const ALL_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.3.1",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.3.1 — Apply Changed Settings in One Click"
+      : "peepDPI v1.3.1 — Değişen Ayarları Tek Tıkla Uygulama",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### What's New",
+          "- **A notice and an \"Apply\" button for changed settings:** when you change the DNS, the blacklist or the custom profile you use while connected, the Dashboard shows \"Settings changed\". The \"Apply\" button restarts your connection with the new settings in a few seconds.",
+          "- **The tray menu shows the service correctly:** when you changed a setting while the service was running, the tray menu could say \"Disconnected\". Now it shows that the service is running.",
+          "- **Stop the service from the tray:** while the service was running, the tray button stopped it and started Instant Mode. Now it says \"Stop Windows Service\" and only stops the service.",
+          "- **The hotkey turns off whatever is connected:** if the service is running, the hotkey stops it even when Instant Mode is selected. If the service cannot be stopped or started, peepDPI tells you.",
+          "- **Network and app rules leave your service alone:** with Instant Mode selected, these rules could shut down a running service. Now your service keeps running.",
+          "- **A profile picked in the tray goes into the service:** when you pick a profile in the tray menu while the service is running, the service restarts with it. The title bar and the mini window also show the profile the service runs.",
+          "- **If you installed a service before:** reinstall it once with \"Reinstall With Selected Profile\" so the \"Settings changed\" notice works for the service too.",
+          "",
+          "Your settings, profiles, blacklist and installed service stay exactly as they were.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **Değişen ayarlar için uyarı ve \"Uygula\" düğmesi:** Bağlıyken DNS'i, Site Listesi'ni veya kullandığınız özel profili değiştirdiğinizde Kontrol Paneli'nde \"Ayarlar değişti\" uyarısı çıkar. \"Uygula\" düğmesi bağlantınızı birkaç saniye içinde yeni ayarlarla yeniden başlatır.",
+          "- **Tepsi menüsü servisi doğru gösterir:** Servis çalışırken bir ayarı değiştirdiğinizde tepsi menüsü \"Bağlı Değil\" diyebiliyordu. Artık servisin çalıştığını gösterir.",
+          "- **Tepsiden servisi durdurabilirsiniz:** Servis çalışırken tepsideki düğme servisi durdurup Anlık Mod'u başlatıyordu. Artık \"Windows Servisini Durdur\" yazar ve yalnızca servisi durdurur.",
+          "- **Kısayol tuşu çalışan bağlantıyı kapatır:** Anlık Mod seçili olsa bile servis çalışıyorsa kısayol tuşu servisi durdurur. Servis durdurulamaz veya başlatılamazsa bunu bildirir.",
+          "- **Ağ ve uygulama kuralları servisinize dokunmaz:** Bu kurallar, Anlık Mod seçiliyken çalışan servisi kapatabiliyordu. Artık servisiniz çalışmaya devam eder.",
+          "- **Tepsiden seçtiğiniz profil servise uygulanır:** Servis çalışırken tepsi menüsünden bir profil seçtiğinizde servis o profille yeniden başlar. Pencerenin başlığı ve mini pencere de serviste kurulu profili gösterir.",
+          "- **Önceden servis kurduysanız:** Servis için de \"Ayarlar değişti\" uyarısını görmek isterseniz servisi bir kez \"Seçili Profille Yeniden Kur\" düğmesiyle yeniden kurun.",
+          "",
+          "Ayarlarınız, profilleriniz, Site Listeniz ve kurulu servisiniz olduğu gibi korunur.",
+        ].join("\n"),
+    publishedAt: "2026-12-23T23:19:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.3.1`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.3.0",
     name: IS_GLOBAL_EDITION

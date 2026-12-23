@@ -430,22 +430,23 @@ pub fn blacklist_file_path(for_service: bool) -> PathBuf {
     }
 }
 
+/// The domains a connection is limited to; empty when it covers all sites.
+pub fn effective_domains(enabled: bool, domains: &[String]) -> Vec<String> {
+    if !enabled {
+        return Vec::new();
+    }
+    let mut clean: Vec<String> = domains.iter().filter_map(|d| sanitize_domain(d)).collect();
+    clean.sort();
+    clean.dedup();
+    clean
+}
+
 pub fn sync_blacklist_file(
     enabled: bool,
     domains: &[String],
     for_service: bool,
 ) -> Result<Option<PathBuf>, String> {
-    if !enabled {
-        return Ok(None);
-    }
-
-    let mut clean: Vec<String> = domains
-        .iter()
-        .filter_map(|d| sanitize_domain(d))
-        .collect();
-    clean.sort();
-    clean.dedup();
-
+    let clean = effective_domains(enabled, domains);
     if clean.is_empty() {
         return Ok(None);
     }

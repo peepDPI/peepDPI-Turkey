@@ -139,6 +139,8 @@ export interface AppStatus {
   testing: boolean;
   autostartEnabled: boolean;
   watchdogRestarts: number;
+  /** The connection still runs with older DNS, site list or profile settings. */
+  settingsPending: boolean;
   hotkeyRegistered: boolean;
   hotkeyShortcut: string;
   hotkeyError: string | null;

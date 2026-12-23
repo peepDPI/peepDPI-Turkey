@@ -4,6 +4,7 @@
   ["Uzak domain listesi otomatik yenilendi ({} alan adı eklendi/doğrulandı, toplam: {}).", "Remote list refreshed automatically ({} domains added or checked, total: {})."],
   ["'{}' ağı algılandı ('{}' kuralı) — peepDPI otomatik durduruldu.", "Joined the '{}' network (rule '{}') — peepDPI was stopped automatically."],
   ["'{}' ağı algılandı ('{}' kuralı) — '{}' profiline geçiliyor...", "Joined the '{}' network (rule '{}') — switching to the '{}' profile..."],
+  ["'{}' ağı algılandı ('{}' kuralı) — Windows servisi çalıştığı için profil değiştirilmedi.", "Joined the '{}' network (rule '{}') — the profile was not changed because the Windows service is running."],
   ["Akıllı yedek profil geçişi başladı ({}) — {} aday profil test edilecek ({}).", "Switching to a backup profile ({}) — {} profiles will be tested ({})."],
   ["Manuel tetikleme", "started by you"],
   ["2 ardışık sağlık kontrolü başarısız oldu", "2 connection checks in a row failed"],
@@ -46,6 +47,7 @@
   ["{} servisi yeniden başlatıldı.", "{} service started again."],
   ["{} servisi zaten durdurulmuş.", "{} service is already stopped."],
   ["Test doğruluğu için aktif {} servisi geçici olarak durduruluyor...", "Stopping the active {} service for now so the test is accurate..."],
+  ["Windows servisi kurulu değil. Kurmak için peepDPI'ı açıp Kontrol Paneli'ndeki düğmeyi kullanın.", "The Windows service is not installed. To install it, open peepDPI and use the button on the Dashboard."],
   ["DNS servisi oluşturuldu: {}", "DNS service created: {}"],
   ["Servis dosyaları kopyalanamadı ({}): {}", "Could not copy the service files ({}): {}"]
 ]

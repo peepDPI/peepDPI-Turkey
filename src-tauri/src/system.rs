@@ -2003,8 +2003,10 @@ mod tests {
     fn settings_without_a_service_profile_still_load() {
         let mut json = serde_json::to_value(crate::models::AppSettings::default()).unwrap();
         json.as_object_mut().unwrap().remove("serviceProfileId");
+        json.as_object_mut().unwrap().remove("serviceSettingsKey");
         let settings: crate::models::AppSettings = serde_json::from_value(json).unwrap();
         assert_eq!(settings.service_profile_id, None);
+        assert_eq!(settings.service_settings_key, None);
     }
 
     #[test]

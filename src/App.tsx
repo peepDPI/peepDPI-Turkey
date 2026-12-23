@@ -849,6 +849,23 @@ export default function App() {
     }
   }, [discordRepairReport, refreshStatus, showToast, tr]);
 
+  /** Restarts the running connection so changed settings take effect. */
+  const handleApplySettings = useCallback(async () => {
+    setBusy(true);
+    try {
+      setStatus(await api.applySettingsToConnection());
+      showToast(
+        "success",
+        tr("Yeni ayarlar uygulandı.", "The new settings are in effect.")
+      );
+    } catch (e) {
+      showToast("error", String(e));
+      refreshStatus();
+    } finally {
+      setBusy(false);
+    }
+  }, [refreshStatus, showToast, tr]);
+
   const handleStartService = useCallback(async () => {
     setBusy(true);
     try {
@@ -1667,10 +1684,20 @@ export default function App() {
   );
 
   const activeProfileLabel = useMemo(() => {
-    const id = status?.activeProfileId ?? settings.selectedProfileId;
+    const id =
+      status?.activeProfileId ??
+      (status?.service.running ? status.service.profileId : null) ??
+      settings.selectedProfileId;
     const found = profiles.find((p) => p.id === id);
     return found ? localizeProfile(found, resolvedLang).shortLabel : undefined;
-  }, [profiles, resolvedLang, settings.selectedProfileId, status?.activeProfileId]);
+  }, [
+    profiles,
+    resolvedLang,
+    settings.selectedProfileId,
+    status?.activeProfileId,
+    status?.service.profileId,
+    status?.service.running,
+  ]);
 
   if (miniMode) {
     return (
@@ -1791,6 +1818,7 @@ export default function App() {
               onDetectIsp={handleDetectIsp}
               onToggleConnect={handleToggleConnect}
               onInstallService={handleInstallService}
+              onApplySettings={handleApplySettings}
               onStartService={handleStartService}
               onStopService={handleStopService}
               onRemoveService={handleRemoveService}

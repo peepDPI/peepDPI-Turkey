@@ -174,10 +174,12 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     if let Ok(mini_item) = MenuItem::with_id(app, "mini_toggle", mini_label, true, None::<&str>) {
         let _ = menu.append(&mini_item);
     }
-    let toggle_label = if is_active {
-        tr_en("Anlık Modu Durdur", "Stop Instant Mode")
-    } else {
-        tr_en("Anlık Modu Başlat", "Start Instant Mode")
+    let service_shown = active_label == Some(TRAY_SERVICE_LABEL);
+    let toggle_label = match (is_active, service_shown, settings.run_mode == "service") {
+        (true, true, _) => tr_en("Windows Servisini Durdur", "Stop Windows Service"),
+        (true, false, _) => tr_en("Anlık Modu Durdur", "Stop Instant Mode"),
+        (false, _, true) => tr_en("Windows Servisini Başlat", "Start Windows Service"),
+        (false, _, false) => tr_en("Anlık Modu Başlat", "Start Instant Mode"),
     };
     if let Ok(toggle_item) = MenuItem::with_id(app, "toggle", toggle_label, true, None::<&str>) {
         let _ = menu.append(&toggle_item);
@@ -217,6 +219,28 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
     }
 
     let _ = tray.set_menu(Some(menu));
+}
+
+/// Rebuilds the tray from what is connected now, for changes that do not touch the connection
+/// (settings, profiles, the mini window). The service part is its last known state.
+async fn refresh_tray(app: &AppHandle, state: &AppState) {
+    let active_profile = {
+        let g = state.process.lock().await;
+        g.child.as_ref().map(|_| g.active_profile_id.clone())
+    };
+    let Some(profile_id) = active_profile else {
+        let service_running = state.service_running.load(Ordering::SeqCst);
+        rebuild_tray_menu(app, service_running, service_running.then_some(TRAY_SERVICE_LABEL));
+        return;
+    };
+    let (profile, english) = {
+        let settings = state.settings.lock().unwrap();
+        (
+            profile_id.and_then(|id| find_profile_in(&id, &settings.custom_profiles)),
+            ui_lang::is_english(&settings.language),
+        )
+    };
+    rebuild_tray_menu(app, true, profile.as_ref().map(|p| short_label_in(p, english)));
 }
 
 async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
@@ -283,6 +307,7 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     let active_command = proc_guard.active_command.clone();
     let started_at = proc_guard.started_at;
     let watchdog_restarts = proc_guard.watchdog_restarts;
+    let applied_key = proc_guard.applied_settings_key.clone();
     drop(proc_guard);
 
     let (mut service, autostart_enabled) = tokio::task::spawn_blocking(|| {
@@ -290,6 +315,7 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     })
     .await
     .unwrap_or_default();
+    state.service_running.store(service.running, Ordering::SeqCst);
     if service.installed {
         let settings = state.settings.lock().unwrap();
         service.profile_id = settings
@@ -297,6 +323,20 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
             .clone()
             .filter(|id| find_profile_in(id, &settings.custom_profiles).is_some_and(|p| p.engine == service.engine));
     }
+    let settings_pending = {
+        let settings = state.settings.lock().unwrap();
+        let running = if instant_running {
+            active_profile_id.as_deref().zip(applied_key.as_deref())
+        } else if service.running {
+            service.profile_id.as_deref().zip(settings.service_settings_key.as_deref())
+        } else {
+            None
+        };
+        running.is_some_and(|(id, key)| {
+            find_profile_in(id, &settings.custom_profiles)
+                .is_some_and(|p| engine::settings_key(&p, &settings) != key)
+        })
+    };
 
     let bin_dir = system::resolve_binary_dir(app, state.arch);
     let binaries_ok = bin_dir.is_some();
@@ -336,6 +376,7 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         testing,
         autostart_enabled,
         watchdog_restarts,
+        settings_pending,
         hotkey_registered: hk.registered,
         hotkey_shortcut: hk.shortcut,
         hotkey_error: hk.error,
@@ -625,6 +666,7 @@ async fn start_instant_internal(
         proc_guard.pid = pid;
         proc_guard.active_profile_id = Some(profile.id.clone());
         proc_guard.active_command = Some(cmd_preview);
+        proc_guard.applied_settings_key = Some(engine::settings_key(&profile, &settings));
         proc_guard.started_at = Some(Utc::now().timestamp_millis());
         proc_guard.desired_running = true;
         proc_guard.desired_profile_id = Some(profile.id.clone());
@@ -764,6 +806,7 @@ async fn update_settings(
     let prev = state.settings.lock().unwrap().clone();
     // The window's copy of the settings may predate the last service install.
     settings.service_profile_id = prev.service_profile_id.clone();
+    settings.service_settings_key = prev.service_settings_key.clone();
     let hotkey_changed = prev.hotkey_enabled != settings.hotkey_enabled
         || prev.hotkey_shortcut != settings.hotkey_shortcut;
     let network_rules_changed = prev.network_rules_enabled != settings.network_rules_enabled
@@ -807,12 +850,7 @@ async fn update_settings(
         }
     }
 
-    let is_active = state
-        .process
-        .try_lock()
-        .map(|g| g.child.is_some())
-        .unwrap_or(false);
-    rebuild_tray_menu(&app, is_active, None);
+    refresh_tray(&app, &state).await;
     let _ = app.emit("settings-changed", &settings);
     if hotkey_changed {
         let status = build_status(&app, &state).await;
@@ -1050,18 +1088,17 @@ async fn import_settings_json(
     let existing_bounds = state.settings.lock().unwrap().window_bounds.clone();
     let mut imported = parse_and_sanitize_settings_backup(&json_text, existing_bounds)?;
     // Describes this computer's service, not the one the backup came from.
-    imported.service_profile_id = state.settings.lock().unwrap().service_profile_id.clone();
+    {
+        let current = state.settings.lock().unwrap();
+        imported.service_profile_id = current.service_profile_id.clone();
+        imported.service_settings_key = current.service_settings_key.clone();
+    }
 
     save_settings(&imported)?;
     *state.settings.lock().unwrap() = imported.clone();
 
     let _ = hotkey::update_hotkey(imported.hotkey_enabled, imported.hotkey_shortcut.clone());
-    let is_active = state
-        .process
-        .try_lock()
-        .map(|g| g.child.is_some())
-        .unwrap_or(false);
-    rebuild_tray_menu(&app, is_active, None);
+    refresh_tray(&app, &state).await;
 
     let _ = app.emit("settings-changed", &imported);
     let status = build_status(&app, &state).await;
@@ -1088,18 +1125,17 @@ async fn reset_settings_to_default(
     let mut defaults = AppSettings::default();
     defaults.onboarding_completed = true;
     defaults.window_bounds = existing_bounds;
-    defaults.service_profile_id = state.settings.lock().unwrap().service_profile_id.clone();
+    {
+        let current = state.settings.lock().unwrap();
+        defaults.service_profile_id = current.service_profile_id.clone();
+        defaults.service_settings_key = current.service_settings_key.clone();
+    }
 
     save_settings(&defaults)?;
     *state.settings.lock().unwrap() = defaults.clone();
 
     let _ = hotkey::update_hotkey(defaults.hotkey_enabled, defaults.hotkey_shortcut.clone());
-    let is_active = state
-        .process
-        .try_lock()
-        .map(|g| g.child.is_some())
-        .unwrap_or(false);
-    rebuild_tray_menu(&app, is_active, None);
+    refresh_tray(&app, &state).await;
 
     let _ = app.emit("settings-changed", &defaults);
     let status = build_status(&app, &state).await;
@@ -1114,7 +1150,7 @@ async fn reset_settings_to_default(
 }
 
 #[tauri::command]
-fn save_custom_profile(
+async fn save_custom_profile(
     app: AppHandle,
     state: State<'_, AppState>,
     mut profile: CustomProfile,
@@ -1152,12 +1188,7 @@ fn save_custom_profile(
         settings.clone()
     };
 
-    let is_active = state
-        .process
-        .try_lock()
-        .map(|g| g.child.is_some())
-        .unwrap_or(false);
-    rebuild_tray_menu(&app, is_active, None);
+    refresh_tray(&app, &state).await;
     let _ = app.emit("settings-changed", &updated);
     state.push_log(
         &app,
@@ -1169,7 +1200,7 @@ fn save_custom_profile(
 }
 
 #[tauri::command]
-fn delete_custom_profile(
+async fn delete_custom_profile(
     app: AppHandle,
     state: State<'_, AppState>,
     profile_id: String,
@@ -1188,12 +1219,7 @@ fn delete_custom_profile(
         settings.clone()
     };
 
-    let is_active = state
-        .process
-        .try_lock()
-        .map(|g| g.child.is_some())
-        .unwrap_or(false);
-    rebuild_tray_menu(&app, is_active, None);
+    refresh_tray(&app, &state).await;
     let _ = app.emit("settings-changed", &updated);
     state.push_log(&app, "info", "Profil", "Özel profil silindi.");
     Ok(updated)
@@ -1254,9 +1280,17 @@ async fn install_service(
     state: State<'_, AppState>,
     profile_id: Option<String>,
 ) -> Result<AppStatus, String> {
+    install_service_internal(&app, &state, profile_id).await
+}
+
+async fn install_service_internal(
+    app: &AppHandle,
+    state: &AppState,
+    profile_id: Option<String>,
+) -> Result<AppStatus, String> {
     if !state.is_admin {
         let msg = "Windows servisi kurmak için Yönetici yetkisi gereklidir.";
-        state.push_log(&app, "error", "Servis", msg);
+        state.push_log(app, "error", "Servis", msg);
         return Err(msg.into());
     }
 
@@ -1270,7 +1304,7 @@ async fn install_service(
         true,
     )?;
     let launch = engine::build_launch(
-        &app,
+        app,
         state.arch,
         &profile,
         &settings.dns_preset_id,
@@ -1278,10 +1312,10 @@ async fn install_service(
         settings.force_dns_redir,
         bl_path.as_deref(),
     )
-    .inspect_err(|msg| state.push_log(&app, "error", "Servis", msg))?;
+    .inspect_err(|msg| state.push_log(app, "error", "Servis", msg))?;
 
     // Stop instant mode before installing Windows service
-    let _ = stop_instant_internal(&app, &state, true).await;
+    let _ = stop_instant_internal(app, state, true).await;
     engine::prepare_driver(&state.last_engine, launch.kind).await;
 
     let arch = state.arch;
@@ -1293,15 +1327,15 @@ async fn install_service(
     })
     .await
     .map_err(|e| format!("Görev hatası: {e}"))?
-    .inspect_err(|msg| state.push_log(&app, "error", "Servis", msg))?;
+    .inspect_err(|msg| state.push_log(app, "error", "Servis", msg))?;
 
     for note in notes {
-        state.push_log(&app, "success", "Servis", note);
+        state.push_log(app, "success", "Servis", note);
     }
-    remember_service_profile(&state, Some(profile.id.clone()));
+    remember_service(state, Some((profile.id.clone(), engine::settings_key(&profile, &settings))));
 
-    let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.service.running, Some(TRAY_SERVICE_LABEL));
+    let status = build_status(app, state).await;
+    rebuild_tray_menu(app, status.service.running, Some(TRAY_SERVICE_LABEL));
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -1312,13 +1346,37 @@ fn should_autoconnect_at_launch(wants: bool, service_running: bool, service_mode
     wants && !service_running && !service_mode
 }
 
-/// Saves which profile the Windows service runs. A failed save only loses the label.
-fn remember_service_profile(state: &AppState, profile_id: Option<String>) {
+/// Saves which profile the Windows service runs, and the key of the settings it was installed
+/// with. A failed save only loses the label and the "settings changed" notice.
+fn remember_service(state: &AppState, installed: Option<(String, String)>) {
+    let (profile_id, settings_key) = installed.unzip();
     let mut settings = state.settings.lock().unwrap();
-    if settings.service_profile_id != profile_id {
+    if settings.service_profile_id != profile_id || settings.service_settings_key != settings_key {
         settings.service_profile_id = profile_id;
+        settings.service_settings_key = settings_key;
         let _ = save_settings(&settings);
     }
+}
+
+/// Restarts the running connection, with the profile it already uses, so that changed DNS,
+/// site list or custom profile settings take effect.
+#[tauri::command]
+async fn apply_settings_to_connection(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppStatus, String> {
+    if state.testing.load(Ordering::SeqCst) {
+        return Err("Başka bir profil testi veya onarım işlemi şu an devam ediyor.".into());
+    }
+    let status = build_status(&app, &state).await;
+    if status.instant_running {
+        if let Some(id) = status.active_profile_id.as_deref() {
+            return start_instant_internal(&app, &state, id, false).await;
+        }
+    } else if status.service.running && status.service.profile_id.is_some() {
+        return install_service_internal(&app, &state, status.service.profile_id).await;
+    }
+    Ok(status)
 }
 
 /// Copies the engine of a launch to where the Windows service runs it from, and describes
@@ -1354,10 +1412,14 @@ fn service_plan(
 
 #[tauri::command]
 async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
+    start_service_internal(&app, &state).await
+}
+
+async fn start_service_internal(app: &AppHandle, state: &AppState) -> Result<AppStatus, String> {
     if !state.is_admin {
         return Err("Servisi başlatmak için Yönetici yetkisi gereklidir.".into());
     }
-    let _ = stop_instant_internal(&app, &state, true).await;
+    let _ = stop_instant_internal(app, state, true).await;
     let service_engine = tokio::task::spawn_blocking(system::query_service_status)
         .await
         .unwrap_or_default()
@@ -1366,26 +1428,119 @@ async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<App
     let msg = tokio::task::spawn_blocking(system::start_existing_service)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
-    state.push_log(&app, "success", "Servis", msg);
-    let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.service.running, Some(TRAY_SERVICE_LABEL));
+    state.push_log(app, "success", "Servis", msg);
+    let status = build_status(app, state).await;
+    refresh_tray(app, state).await;
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
 
 #[tauri::command]
 async fn stop_service(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
+    stop_service_internal(&app, &state).await
+}
+
+async fn stop_service_internal(app: &AppHandle, state: &AppState) -> Result<AppStatus, String> {
     if !state.is_admin {
         return Err("Servisi durdurmak için Yönetici yetkisi gereklidir.".into());
     }
     let msg = tokio::task::spawn_blocking(system::stop_existing_service)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
-    state.push_log(&app, "info", "Servis", msg);
-    let status = build_status(&app, &state).await;
-    rebuild_tray_menu(&app, status.instant_running, None);
+    state.push_log(app, "info", "Servis", msg);
+    let status = build_status(app, state).await;
+    refresh_tray(app, state).await;
     let _ = app.emit("status-changed", &status);
     Ok(status)
+}
+
+/// What the tray menu's connect item and the global hotkey do: disconnect what is connected,
+/// or else connect in the selected run mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToggleAction {
+    StopInstant,
+    StopService,
+    StartInstant,
+    StartService,
+    ServiceMissing,
+}
+
+fn toggle_action(
+    instant_running: bool,
+    service_running: bool,
+    service_installed: bool,
+    service_mode: bool,
+) -> ToggleAction {
+    if instant_running {
+        ToggleAction::StopInstant
+    } else if service_running {
+        ToggleAction::StopService
+    } else if !service_mode {
+        ToggleAction::StartInstant
+    } else if service_installed {
+        ToggleAction::StartService
+    } else {
+        ToggleAction::ServiceMissing
+    }
+}
+
+/// Connects or disconnects for the tray and the hotkey. Returns what it did, or tried to do.
+async fn toggle_connection(app: &AppHandle, state: &AppState) -> (ToggleAction, Result<(), String>) {
+    let (service_mode, profile_id) = {
+        let s = state.settings.lock().unwrap();
+        (s.run_mode == "service", s.selected_profile_id.clone())
+    };
+    let instant_running = state.process.lock().await.child.is_some();
+    let service = tokio::task::spawn_blocking(system::query_service_status)
+        .await
+        .unwrap_or_default();
+    let action = toggle_action(instant_running, service.running, service.installed, service_mode);
+    let result = match action {
+        ToggleAction::StopInstant => {
+            let stopped = stop_instant_internal(app, state, true).await.map(|_| ());
+            let status = build_status(app, state).await;
+            refresh_tray(app, state).await;
+            let _ = app.emit("status-changed", &status);
+            stopped
+        }
+        ToggleAction::StopService => stop_service_internal(app, state).await.map(|_| ()),
+        ToggleAction::StartInstant => start_instant_internal(app, state, &profile_id, false).await.map(|_| ()),
+        ToggleAction::StartService => start_service_internal(app, state).await.map(|_| ()),
+        ToggleAction::ServiceMissing => Err(SERVICE_MISSING_TEXT.into()),
+    };
+    if let Err(e) = &result {
+        // Starting Instant Mode logs its own errors.
+        if action != ToggleAction::StartInstant {
+            state.push_log(app, "error", "Servis", e.clone());
+        }
+    }
+    (action, result)
+}
+
+const SERVICE_MISSING_TEXT: &str =
+    "Windows servisi kurulu değil. Kurmak için peepDPI'ı açıp Kontrol Paneli'ndeki düğmeyi kullanın.";
+
+/// Tells the user that a tray or hotkey action failed; the window may be hidden.
+fn notify_toggle_failure(state: &AppState, action: ToggleAction, error: String) {
+    let (title, english) = match action {
+        ToggleAction::StopInstant | ToggleAction::StopService => (
+            ui_lang::text("peepDPI Durdurulamadı", "peepDPI Could Not Be Stopped"),
+            "The connection could not be stopped. Open peepDPI and check Diagnostics → Live Logs.",
+        ),
+        ToggleAction::StartInstant => (
+            ui_lang::text("peepDPI Bağlanamadı", "peepDPI Could Not Connect"),
+            "The selected profile could not be started. Open peepDPI and check Diagnostics → Live Logs.",
+        ),
+        ToggleAction::StartService => (
+            ui_lang::text("peepDPI Bağlanamadı", "peepDPI Could Not Connect"),
+            "The Windows service could not be started. Open peepDPI and check Diagnostics → Live Logs.",
+        ),
+        ToggleAction::ServiceMissing => (
+            ui_lang::text("peepDPI Bağlanamadı", "peepDPI Could Not Connect"),
+            "The Windows service is not installed. Open peepDPI and install it from the Dashboard.",
+        ),
+    };
+    notify_if_allowed(state, "disconnect", title, ui_lang::text(error, english));
 }
 
 #[tauri::command]
@@ -1400,7 +1555,7 @@ async fn remove_service(app: AppHandle, state: State<'_, AppState>) -> Result<Ap
     for note in notes {
         state.push_log(&app, "info", "Servis", note);
     }
-    remember_service_profile(&state, None);
+    remember_service(&state, None);
     let status = build_status(&app, &state).await;
     rebuild_tray_menu(&app, false, None);
     let _ = app.emit("status-changed", &status);
@@ -1941,7 +2096,7 @@ async fn emergency_network_recovery(
     // 2. Remove Services & WinDivert drivers
     match tokio::task::spawn_blocking(system::remove_all_services).await {
         Ok(Ok(notes)) => {
-            remember_service_profile(&state, None);
+            remember_service(&state, None);
             steps.push(RecoveryStepResult {
                 id: "services".into(),
                 title: "Servis & WinDivert Sürücüleri".into(),
@@ -2393,6 +2548,25 @@ async fn apply_network_rule_for_name(
     };
 
     st.automation.lock().unwrap().last_applied_network = Some(net_name.to_string());
+
+    // Starting Instant Mode would stop a running service. The rule counts as applied, so it
+    // does not connect by itself later, when the user stops the service.
+    if rule.action != "stop"
+        && tokio::task::spawn_blocking(|| system::query_service_status().running)
+            .await
+            .unwrap_or(false)
+    {
+        st.push_log(
+            app,
+            "info",
+            "Ağ Kuralı",
+            format!(
+                "'{net_name}' ağı algılandı ('{}' kuralı) — Windows servisi çalıştığı için profil değiştirilmedi.",
+                rule.network_name
+            ),
+        );
+        return false;
+    }
 
     if rule.action == "stop" {
         let is_running = st.process.lock().await.child.is_some();
@@ -3043,7 +3217,7 @@ async fn apply_mini_mode_internal(
     }
 
     let status = build_status(app, state).await;
-    rebuild_tray_menu(app, status.instant_running || status.service.running, None);
+    refresh_tray(app, state).await;
     let _ = app.emit("status-changed", &status);
     Ok(enabled)
 }
@@ -3725,7 +3899,9 @@ fn spawn_process_watcher(app: AppHandle) {
                 .cloned();
 
             if let Some(trig_proc) = matched_trigger {
-                let is_running = st.process.lock().await.child.is_some();
+                // A running service already protects the app; Instant Mode would stop it.
+                let is_running = st.process.lock().await.child.is_some()
+                    || st.service_running.load(Ordering::SeqCst);
                 let already_triggered = st.automation.lock().unwrap().triggered_by_process.is_some();
                 if !is_running && !already_triggered {
                     st.automation.lock().unwrap().triggered_by_process = Some(trig_proc.clone());
@@ -3869,8 +4045,20 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                         let _ = app_handle.emit("settings-changed", &updated_settings);
 
                         let running = st.process.lock().await.child.is_some();
+                        let service_running = !running
+                            && tokio::task::spawn_blocking(|| system::query_service_status().running)
+                                .await
+                                .unwrap_or(false);
                         if running {
                             let _ = start_instant_internal(&app_handle, &st, &target_id, false).await;
+                        } else if service_running {
+                            // Like the mini window: a connected service switches to the profile.
+                            if let Err(e) = install_service_internal(&app_handle, &st, Some(target_id)).await {
+                                notify_toggle_failure(&st, ToggleAction::StartService, e);
+                                let status = build_status(&app_handle, &st).await;
+                                refresh_tray(&app_handle, &st).await;
+                                let _ = app_handle.emit("status-changed", &status);
+                            }
                         } else {
                             st.push_log(
                                 &app_handle,
@@ -3878,7 +4066,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                                 "Tepsi",
                                 format!("Aktif profil değiştirildi: {target_id}"),
                             );
-                            rebuild_tray_menu(&app_handle, false, None);
+                            refresh_tray(&app_handle, &st).await;
                         }
                     }
                 });
@@ -3952,17 +4140,11 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     let app_handle = app.clone();
                     tauri::async_runtime::spawn(async move {
                         if let Some(st) = app_handle.try_state::<AppState>() {
-                            let running = st.process.lock().await.child.is_some();
-                            if running {
-                                let _ = stop_instant_internal(&app_handle, &st, true).await;
-                                let status = build_status(&app_handle, &st).await;
-                                let _ = app_handle.emit("status-changed", &status);
-                            } else {
-                                let profile_id =
-                                    st.settings.lock().unwrap().selected_profile_id.clone();
-                                let _ =
-                                    start_instant_internal(&app_handle, &st, &profile_id, false)
-                                        .await;
+                            if st.testing.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            if let (action, Err(e)) = toggle_connection(&app_handle, &st).await {
+                                notify_toggle_failure(&st, action, e);
                             }
                         }
                     });
@@ -4089,118 +4271,56 @@ pub fn run() {
                         if st.testing.load(Ordering::SeqCst) {
                             return;
                         }
-                        let cur_settings = st.settings.lock().unwrap().clone();
-                        let instant_running = st.process.lock().await.child.is_some();
-
-                        if cur_settings.run_mode == "service" {
-                            if !st.is_admin {
-                                return;
-                            }
-                            let svc = tokio::task::spawn_blocking(system::query_service_status)
-                                .await
-                                .unwrap_or_default();
-                            if svc.running {
-                                if tokio::task::spawn_blocking(system::stop_existing_service)
-                                    .await
-                                    .is_ok()
-                                {
-                                    st.push_log(
-                                        &app_handle,
-                                        "info",
-                                        "Kısayol",
-                                        "Global kısayol ile Windows servisi durduruldu.",
-                                    );
-                                    let status = build_status(&app_handle, &st).await;
-                                    rebuild_tray_menu(&app_handle, false, None);
-                                    let _ = app_handle.emit("status-changed", &status);
-                                    notify_if_allowed(
-                                        &st,
-                                        "disconnect",
-                                        ui_lang::text("peepDPI Durduruldu", "peepDPI Stopped"),
-                                        ui_lang::text(
-                                            "Kısayol tuşuyla Windows servisi durduruldu.",
-                                            "The Windows service was stopped with your hotkey.",
-                                        ),
-                                    );
-                                }
-                            } else if svc.installed {
-                                if tokio::task::spawn_blocking(system::start_existing_service)
-                                    .await
-                                    .is_ok()
-                                {
-                                    st.push_log(
-                                        &app_handle,
-                                        "success",
-                                        "Kısayol",
-                                        "Global kısayol ile Windows servisi başlatıldı.",
-                                    );
-                                    let status = build_status(&app_handle, &st).await;
-                                    rebuild_tray_menu(&app_handle, status.service.running, Some(TRAY_SERVICE_LABEL));
-                                    let _ = app_handle.emit("status-changed", &status);
-                                    notify_if_allowed(
-                                        &st,
-                                        "disconnect",
-                                        ui_lang::text("peepDPI Bağlandı", "peepDPI Connected"),
-                                        ui_lang::text(
-                                            "Kısayol tuşuyla Windows servisi başlatıldı.",
-                                            "The Windows service was started with your hotkey.",
-                                        ),
-                                    );
-                                }
-                            }
+                        let (action, result) = toggle_connection(&app_handle, &st).await;
+                        if let Err(e) = result {
+                            notify_toggle_failure(&st, action, e);
                             return;
                         }
-
-                        if instant_running {
-                            let _ = stop_instant_internal(&app_handle, &st, true).await;
-                            let status = build_status(&app_handle, &st).await;
-                            let _ = app_handle.emit("status-changed", &status);
-                            st.push_log(
-                                &app_handle,
-                                "info",
-                                "Kısayol",
-                                "Global kısayol ile Anlık Mod durduruldu.",
-                            );
-                            notify_if_allowed(
-                                &st,
-                                "disconnect",
-                                ui_lang::text("peepDPI Durduruldu", "peepDPI Stopped"),
+                        let settings = st.settings.lock().unwrap().clone();
+                        let label = find_profile_in(&settings.selected_profile_id, &settings.custom_profiles)
+                            .map(|p| short_label_in(&p, ui_lang::is_english(&settings.language)).to_string())
+                            .unwrap_or_else(|| "peepDPI".into());
+                        let stopped = ui_lang::text("peepDPI Durduruldu", "peepDPI Stopped");
+                        let connected = ui_lang::text("peepDPI Bağlandı", "peepDPI Connected");
+                        let (log, title, body) = match action {
+                            ToggleAction::StopInstant => (
+                                Some(("info", "Global kısayol ile Anlık Mod durduruldu.")),
+                                stopped,
                                 ui_lang::text(
-                                    "Kısayol tuşuyla bağlantı kesildi.",
+                                    "Kısayol tuşuyla bağlantı kesildi.".to_string(),
                                     "Disconnected with your hotkey.",
                                 ),
-                            );
-                        } else {
-                            let profile_id = cur_settings.selected_profile_id.clone();
-                            let label = find_profile_in(&profile_id, &cur_settings.custom_profiles)
-                                .map(|p| short_label_in(&p, ui_lang::is_english(&cur_settings.language)).to_string())
-                                .unwrap_or_else(|| "peepDPI".into());
-                            match start_instant_internal(&app_handle, &st, &profile_id, false).await
-                            {
-                                Ok(_) => {
-                                    notify_if_allowed(
-                                        &st,
-                                        "disconnect",
-                                        ui_lang::text("peepDPI Bağlandı", "peepDPI Connected"),
-                                        ui_lang::text(
-                                            format!("Kısayol tuşuyla bağlanıldı ({label})."),
-                                            format!("Connected with your hotkey ({label})."),
-                                        ),
-                                    );
-                                }
-                                Err(e) => {
-                                    notify_if_allowed(
-                                        &st,
-                                        "disconnect",
-                                        ui_lang::text("peepDPI Bağlanamadı", "peepDPI Could Not Connect"),
-                                        ui_lang::text(
-                                            e,
-                                            "The selected profile could not be started. Open peepDPI and check Diagnostics → Live Logs.",
-                                        ),
-                                    );
-                                }
-                            }
+                            ),
+                            ToggleAction::StopService => (
+                                Some(("info", "Global kısayol ile Windows servisi durduruldu.")),
+                                stopped,
+                                ui_lang::text(
+                                    "Kısayol tuşuyla Windows servisi durduruldu.".to_string(),
+                                    "The Windows service was stopped with your hotkey.",
+                                ),
+                            ),
+                            ToggleAction::StartService => (
+                                Some(("success", "Global kısayol ile Windows servisi başlatıldı.")),
+                                connected,
+                                ui_lang::text(
+                                    "Kısayol tuşuyla Windows servisi başlatıldı.".to_string(),
+                                    "The Windows service was started with your hotkey.",
+                                ),
+                            ),
+                            ToggleAction::StartInstant => (
+                                None,
+                                connected,
+                                ui_lang::text(
+                                    format!("Kısayol tuşuyla bağlanıldı ({label})."),
+                                    format!("Connected with your hotkey ({label})."),
+                                ),
+                            ),
+                            ToggleAction::ServiceMissing => return,
+                        };
+                        if let Some((level, message)) = log {
+                            st.push_log(&app_handle, level, "Kısayol", message);
                         }
+                        notify_if_allowed(&st, "disconnect", title, body);
                     });
                 },
             );
@@ -4246,6 +4366,7 @@ pub fn run() {
                 let Some(st) = app_handle.try_state::<AppState>() else {
                     return;
                 };
+                st.service_running.store(svc.running, Ordering::SeqCst);
                 if should_autoconnect_at_launch(wants_autoconnect, svc.running, service_mode) {
                     tokio::time::sleep(Duration::from_millis(700)).await;
                     let _ = start_instant_internal(&app_handle, &st, &profile_id, false).await;
@@ -4347,6 +4468,7 @@ pub fn run() {
             start_service,
             stop_service,
             remove_service,
+            apply_settings_to_connection,
             set_autostart_enabled,
             get_logs,
             clear_logs,
@@ -4410,6 +4532,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggle_disconnects_what_runs_and_connects_in_the_selected_mode() {
+        use ToggleAction::*;
+        // (instant running, service running, service installed, service mode)
+        assert_eq!(toggle_action(true, false, false, false), StopInstant);
+        assert_eq!(toggle_action(true, false, true, true), StopInstant);
+        assert_eq!(toggle_action(false, true, true, true), StopService);
+        assert_eq!(toggle_action(false, true, true, false), StopService, "never swaps in Instant Mode");
+        assert_eq!(toggle_action(false, false, true, true), StartService);
+        assert_eq!(toggle_action(false, false, false, true), ServiceMissing);
+        assert_eq!(toggle_action(false, false, true, false), StartInstant);
+        assert_eq!(toggle_action(false, false, false, false), StartInstant);
+    }
 
     #[test]
     fn launch_autoconnect_leaves_the_service_alone() {

@@ -75,7 +75,7 @@ peepDPI uses **WinDivert** (`WinDivert.dll`, `WinDivert64.sys`), a digitally sig
 To check that your download is the official, unmodified file, run this in PowerShell and compare the result with `SHA256SUMS.txt` on the [release page](https://github.com/peepDPI/peepDPI-Global/releases/latest):
 
 ```powershell
-Get-FileHash .\peepDPI-Global_1.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\peepDPI-Global_1.3.1_x64-setup.exe -Algorithm SHA256
 ```
 
 Only download peepDPI Global from [GitHub Releases](https://github.com/peepDPI/peepDPI-Global/releases) or [peepdpi.com/en](https://peepdpi.com/en). Bundled open-source components and their licenses are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

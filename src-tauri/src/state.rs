@@ -27,6 +27,8 @@ pub struct InstantProcessState {
     pub pid: Option<u32>,
     pub active_profile_id: Option<String>,
     pub active_command: Option<String>,
+    /// `engine::settings_key` of the running connection.
+    pub applied_settings_key: Option<String>,
     pub started_at: Option<i64>,
     pub desired_running: bool,
     pub desired_profile_id: Option<String>,
@@ -41,6 +43,7 @@ impl Default for InstantProcessState {
             pid: None,
             active_profile_id: None,
             active_command: None,
+            applied_settings_key: None,
             started_at: None,
             desired_running: false,
             desired_profile_id: None,
@@ -58,6 +61,8 @@ pub struct AppState {
     pub next_log_id: Mutex<u64>,
     pub testing: Arc<AtomicBool>,
     pub cancel_test: Arc<AtomicBool>,
+    /// Whether the Windows service ran when it was last queried (see `build_status`).
+    pub service_running: AtomicBool,
     pub is_admin: bool,
     pub arch: &'static str,
     /// Engine whose WinDivert driver build was loaded last (see engine::prepare_driver).
@@ -75,6 +80,7 @@ impl AppState {
             next_log_id: Mutex::new(1),
             testing: Arc::new(AtomicBool::new(false)),
             cancel_test: Arc::new(AtomicBool::new(false)),
+            service_running: AtomicBool::new(false),
             is_admin,
             arch,
             last_engine: Mutex::new(None),

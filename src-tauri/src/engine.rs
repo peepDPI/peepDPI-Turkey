@@ -4,11 +4,14 @@
 //! profile into a command line and keeps the WinDivert driver consistent when the
 //! engine changes, because each engine ships its own build of the driver.
 
-use crate::models::{CustomDnsConfig, Profile};
+use crate::models::{AppSettings, CustomDnsConfig, Profile};
 use crate::process_guard;
-use crate::profiles::{build_profile_args, dns_redirect_args, format_args_preview, resolve_dns_config};
+use crate::profiles::{
+    build_profile_args, dns_redirect_args, effective_domains, format_args_preview, resolve_dns_config,
+};
 use crate::system;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
@@ -153,6 +156,32 @@ pub fn profile_args(
         }
         EngineKind::Zapret | EngineKind::Zapret2 => expand_zapret_args(&profile.base_args, blacklist_path),
     }
+}
+
+/// Identifies everything in the settings that reaches the engines of a profile: its arguments,
+/// the DNS redirection and the site list. A connection started with another key still runs
+/// with older settings.
+pub fn settings_key(profile: &Profile, settings: &AppSettings) -> String {
+    let mut parts = profile_args(
+        profile,
+        &settings.dns_preset_id,
+        &settings.custom_dns,
+        settings.force_dns_redir,
+        None,
+    );
+    if profile.engine != EngineKind::Goodbyedpi
+        && settings.force_dns_redir.unwrap_or(profile.uses_dns_redir)
+    {
+        // Runs in the DNS companion, so it is not part of the engine's own arguments.
+        parts.extend(dns_redirect_args(&resolve_dns_config(
+            &settings.dns_preset_id,
+            &settings.custom_dns,
+        )));
+    }
+    parts.push("sites:".into());
+    parts.extend(effective_domains(settings.blacklist_enabled, &settings.blacklist_domains));
+    let digest = Sha256::digest(parts.join("\n").as_bytes());
+    digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Makes the `@file` references of zapret arguments point into `root`, for the Windows
@@ -525,6 +554,49 @@ mod tests {
             expand_zapret_args(&base, Some(list)),
             args(&["--filter-tcp=443", r"--hostlist=C:\Users\A B\peepDPI\blacklist.txt", "--dpi-desync=fake"])
         );
+    }
+
+    #[test]
+    fn settings_key_changes_only_with_what_reaches_the_engine() {
+        let profiles = crate::profiles::get_builtin_profiles();
+        for engine in [EngineKind::Goodbyedpi, EngineKind::Zapret, EngineKind::Zapret2] {
+            let profile = profiles
+                .iter()
+                .find(|p| p.engine == engine && p.uses_dns_redir)
+                .expect("a profile with DNS redirection");
+            let mut base = AppSettings::default();
+            base.dns_preset_id = "yandex".into();
+            base.blacklist_domains = vec!["discord.com".into(), "roblox.com".into()];
+            let key = |change: &dyn Fn(&mut AppSettings)| {
+                let mut s = base.clone();
+                change(&mut s);
+                settings_key(profile, &s)
+            };
+            let same = key(&|_| {});
+            assert_ne!(same, key(&|s| s.dns_preset_id = "cloudflare".into()), "{engine:?} DNS");
+            assert_ne!(same, key(&|s| s.force_dns_redir = Some(false)), "{engine:?} DNS off");
+            let listed = key(&|s| s.blacklist_enabled = true);
+            assert_ne!(same, listed, "{engine:?} list on");
+            assert_ne!(
+                listed,
+                key(&|s| {
+                    s.blacklist_enabled = true;
+                    s.blacklist_domains.pop();
+                }),
+                "{engine:?} list edited"
+            );
+            assert_eq!(
+                listed,
+                key(&|s| {
+                    s.blacklist_enabled = true;
+                    s.blacklist_domains.reverse();
+                }),
+                "{engine:?} list order"
+            );
+            // Nothing the engine uses: no need to reconnect.
+            assert_eq!(same, key(&|s| s.blacklist_domains.clear()), "{engine:?} list is off");
+            assert_eq!(same, key(&|s| s.theme = "light".into()), "{engine:?} theme");
+        }
     }
 
     #[test]

@@ -58,6 +58,7 @@ interface DashboardViewProps {
   onInstallService: () => void;
   onStartService: () => void;
   onStopService: () => void;
+  onApplySettings: () => void;
   onRemoveService: () => void;
   onRelaunchAdmin: () => void;
   onProbeConnection: (url: string) => void;
@@ -104,6 +105,7 @@ export function DashboardView({
   onInstallService,
   onStartService,
   onStopService,
+  onApplySettings,
   onRemoveService,
   onRelaunchAdmin,
   onProbeConnection,
@@ -221,6 +223,38 @@ export function DashboardView({
             className="shrink-0 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 dark:bg-black/15 dark:hover:bg-black/25 text-xs font-semibold cursor-pointer"
           >
             {tr("Tanıyı Aç", "Open Diagnostics")}
+          </button>
+        </div>
+      )}
+
+      {/* Changed settings that the running connection does not use yet */}
+      {status?.settingsPending && !status.testing && (
+        <div
+          role="status"
+          className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-900/25 dark:border-white/25 px-4 py-3 flex items-center justify-between gap-4"
+        >
+          <div className="text-xs leading-relaxed min-w-0">
+            <p className="font-semibold text-zinc-950 dark:text-white">
+              {tr("Ayarlar değişti", "Settings changed")}
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-400">
+              {isInstantRunning
+                ? tr(
+                    "Bağlantınız hâlâ eski ayarlarla çalışıyor. Uyguladığınızda birkaç saniyeliğine kesilip yeni ayarlarla geri gelir.",
+                    "Your connection still uses the old settings. Applying them reconnects you, which takes a few seconds."
+                  )
+                : tr(
+                    "Windows servisi hâlâ eski ayarlarla çalışıyor. Uyguladığınızda servis birkaç saniye içinde yeni ayarlarla yeniden başlar.",
+                    "The Windows service still uses the old settings. Applying them restarts the service, which takes a few seconds."
+                  )}
+            </p>
+          </div>
+          <button
+            onClick={onApplySettings}
+            disabled={busy}
+            className="shrink-0 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {tr("Uygula", "Apply")}
           </button>
         </div>
       )}
